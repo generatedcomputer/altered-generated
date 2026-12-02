@@ -21,6 +21,8 @@ struct AlteredShellApp: App {
             //  No title bar; SwiftUI keeps the window's size and position between launches.
             .windowStyle(.hiddenTitleBar)
             .defaultSize(width: 1100, height: 720)
+            //  A URL (the debug menu bar command) never opens a window.
+            .handlesExternalEvents(matching: [])
             .commands { ShellCommands() }
         #endif
     }

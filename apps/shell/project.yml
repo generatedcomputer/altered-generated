@@ -40,9 +40,10 @@ targets:
         #  Config.swift refuses to start if this stops matching its production host.
         WKAppBoundDomains: [generated-thought-editor-prototype.vercel.app]
     postBuildScripts:
-      #  Debug only: let the web view reach a dev server on the local network. Release builds keep
+      #  Debug only: let the web view reach a dev server on the local network, and register the URL
+      #  scheme `pnpm menubar` uses on the Mac. Release builds keep
       #  the default App Transport Security and never read the dev URL override.
-      - name: Allow the local dev server (Debug only)
+      - name: Allow the local dev server and the menu bar command (Debug only)
         basedOnDependencyAnalysis: false
         showEnvVars: false
         inputFiles: ["$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)"]
@@ -51,6 +52,7 @@ targets:
           [ "$CONFIGURATION" = Debug ] || exit 0
           plist="$TARGET_BUILD_DIR/$INFOPLIST_PATH"
           plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$plist"
+          [ "$PLATFORM_NAME" != macosx ] || plutil -replace CFBundleURLTypes -json '[{"CFBundleURLName":"com.rileybarabash.altered-shell.debug","CFBundleURLSchemes":["altered-debug"]}]' "$plist"
           plutil -replace NSLocalNetworkUsageDescription -string "Debug builds load the editor from a dev server on this network." "$plist"
     settings:
       base:
