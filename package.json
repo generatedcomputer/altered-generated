@@ -17,6 +17,7 @@
         "fix:style": "biome check --write .",
         "db": "pnpm --silent --filter @opus/db run cli",
         "koa": "pnpm --silent --filter @opus/koa run cli",
+        "menubar": "node apps/shell/Tools/menubar.mjs",
         "tui": "pnpm --silent --filter @opus/thought-tui run start"
     },
     "devDependencies": {

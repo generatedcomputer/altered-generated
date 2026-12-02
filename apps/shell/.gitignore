@@ -2,3 +2,5 @@
 *.xcodeproj
 Shell/Info.plist
 build/
+#  What `pnpm menubar` last sent.
+.menubar.json

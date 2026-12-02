@@ -7,9 +7,21 @@
     /// Keeps the app warm: closing the window does not quit, so the Dock icon reopens it on the
     /// same web view with no reload. No window tabs, so Cmd-T is the editor's.
     final class MacAppDelegate: NSObject, NSApplicationDelegate {
+        private let menuBar = MenuBar()
+
         func applicationWillFinishLaunching(_ notification: Notification) {
             NSWindow.allowsAutomaticWindowTabbing = false
         }
+
+        func applicationDidFinishLaunching(_ notification: Notification) {
+            menuBar.restore()
+        }
+
+        #if DEBUG
+            func application(_ application: NSApplication, open urls: [URL]) {
+                for url in urls { menuBar.apply(url: url) }
+            }
+        #endif
 
         func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
             false

@@ -1309,12 +1309,23 @@ const nodes = defineNodes([
         description:
             "A window with no title bar: the stoplights sit in a thin #101010 strip that drags the window, the web view fills the rest, and closing the window keeps the app warm so the Dock reopens the same page. The menus are stripped to Quit, Hide, Minimize, and the Edit commands, so the other Cmd keys reach the editor. The web view draws no background of its own, so a launch shows #101010 until the page paints, never a white flash.",
         sources: [
-            "apps/shell/Shell/*_macOS.swift",
+            "apps/shell/Shell/WebView_macOS.swift",
+            "apps/shell/Shell/Window_macOS.swift",
             "apps/shell/Shell/Mac.entitlements",
             "apps/shell/Tools/keylog.html"
         ],
         status: "done",
         data: { quality: { logging: true, errorHandling: true, tests: "n/a", security: true } }
+    },
+    {
+        id: "apple-shell-menu-bar",
+        parent: "apple-shell-macos",
+        title: "Menu bar strip",
+        description:
+            "Prototype (D346). A square and up to 24 monospaced characters as one Mac menu bar item, static or a marquee that scrolls smoothly or one character at a time, with a configurable speed, pause, and separator. Text over the width ends in an ellipsis only in static mode, after a warning. It shrinks to shorter text, follows the menu bar's colour, remembers its state, and opens the window on a click. Controlled by `pnpm menubar` through a URL that only Debug builds accept; the app takes one whole, checked document, the shape a server or the web app would send later.",
+        sources: ["apps/shell/Shell/MenuBar*_macOS.swift", "apps/shell/Tools/menubar.mjs"],
+        status: "in-progress",
+        data: { quality: { logging: true, errorHandling: true, tests: false, security: true } }
     },
 
     //  === Tooling ===

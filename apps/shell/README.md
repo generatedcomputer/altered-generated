@@ -60,6 +60,42 @@ build lifts the app-bound domain limit, so there is no service worker there.
 - **Failures are loud:** a bad start URL or a failed first load shows the reason on screen, with
   Retry where it can help. Logs go to the unified log under `com.rileybarabash.altered-shell`.
 
+## Menu bar strip (Mac, prototype, D346)
+
+A square and up to 24 monospaced characters as one menu bar item, static or a marquee. Shows while
+the app runs, remembers its last state, and follows the menu bar's light or dark colour. A click
+opens the window. No timer: Core Animation runs the marquee outside the app's process.
+
+From anywhere in the repository, starting with `pnpm menubar run` (builds, restarts, shows it):
+
+| Command | What |
+| --- | --- |
+| `pnpm menubar on` / `off` | Show or hide it. |
+| `pnpm menubar set "text"` | Change the text, keep the mode. |
+| `pnpm menubar static ["text"]` | Hold still. Over the width it warns, and the last slot is `…`. |
+| `pnpm menubar marquee ["text"]` | Scroll. |
+| `pnpm menubar motion [smooth\|step]` | How it moves; no value toggles. |
+| `pnpm menubar speed 2` | Multiplier, 0.1 to 20; 1 is 4 characters a second. |
+| `pnpm menubar pause 3` | Seconds before each pass; `0` or `off` never stops. |
+| `pnpm menubar separator " • "` | Characters between the end and the next copy. |
+| `pnpm menubar width 24` | Most characters shown, 1 to 64. Shorter text makes it narrower. |
+| `pnpm menubar status` / `apply` / `reset` | Show, resend after editing `.menubar.json`, or defaults. |
+
+The command sends the whole state as JSON in `altered-debug://menubar?state=<json>`, which macOS
+hands to the app. Debug builds only: Release has neither the scheme nor the handler. The document,
+checked on arrival, is what a server or the web app would send later:
+
+```json
+{
+    "enabled": true,
+    "maxChars": 24,
+    "content": { "type": "marquee", "text": "...", "motion": "smooth", "speed": 1, "pause": 3, "separator": "   " }
+}
+```
+
+`content` is a union on `type`; the other case is `{ "type": "static", "text": "..." }`. One
+character takes one slot, so emoji and other wide characters overlap their neighbour for now.
+
 ## Not here yet, on purpose
 
 Each comes as its own change when it earns it (D175).
@@ -85,8 +121,11 @@ Each comes as its own change when it earns it (D175).
 | `Shell/WebView_iOS.swift` | iPhone: the representable, app-bound domains, safe areas, Safari. |
 | `Shell/WebView_macOS.swift` | Mac: the representable, keyboard focus, the default browser. |
 | `Shell/Window_macOS.swift` | Mac: the drag strip, the stripped menus, staying warm. |
+| `Shell/MenuBar_macOS.swift` | Mac: the menu bar item, its drawing, and the marquee. |
+| `Shell/MenuBarState_macOS.swift` | Mac: the strip's state document and its checks. |
 | `Shell/Mac.entitlements` | Mac: App Sandbox with outgoing network only. |
 | `Shell/Resources/` | The app icon (the editor's icon) and the #101010 background colour. |
+| `Tools/menubar.mjs` | The `pnpm menubar` command. |
 | `Tools/keylog.html` | A development aid for checking Cmd key delivery; not part of the app. |
 
 CI: `.github/workflows/shell.yml` builds unsigned for the iPhone Simulator and the Mac, in Debug
