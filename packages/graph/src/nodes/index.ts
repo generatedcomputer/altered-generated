@@ -36,7 +36,7 @@ const nodes = defineNodes([
         parent: "governance",
         title: "Knowledge base",
         description:
-            "The durable memory of the project: locked decisions with their reasoning, the open-question register, the owner's compass and macro plan, the direction record, guardrails and resource inventory, prior-art failures to avoid, the resume file, the execution plans, and verbatim source archives. Private since D158: it lives in alteredcomputer/altered-generated-kb, and this public repository holds only the README pointing at it and the feature graph. Written so a restarted session loses nothing.",
+            "The durable memory of the project: locked decisions with their reasoning, the open-question register, the owner's compass and macro plan, the direction record, guardrails and resource inventory, prior-art failures to avoid, the resume file, the execution plans, and verbatim source archives. Private since D158: it lives in generatedcomputer/altered-knowledge-base, and this public repository holds only the README pointing at it and the feature graph. Written so a restarted session loses nothing.",
         sources: ["README.md", "knowledge/feature-graph.md"],
         status: "done",
         data: {

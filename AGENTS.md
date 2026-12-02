@@ -6,9 +6,10 @@ touch git, pull requests, or code. Assume you are a fresh agent with no memory o
 ## The knowledge base is private: fetch it first (D158, D164)
 
 Everything this contract calls `knowledge/<file>`, except `knowledge/feature-graph.md`, lives at
-the root of the private repository `alteredcomputer/altered-generated-kb` (for example
-`knowledge/state.md` means `state.md` there). **Before planning or executing any work in this
-repository, fetch that repository and read it.**
+the root of the private repository `generatedcomputer/altered-knowledge-base` (for example
+`knowledge/state.md` means `state.md` there). On the owner's Mac it is checked out beside this repo
+at `../altered-knowledge-base`. **Before planning or executing any work in this repository, fetch
+that repository and read it.**
 
 - **Claude Code:** attach it to the session (add_repo, push access), clone it beside this repo,
   read its `state.md` and `decisions.md`. The session's git proxy reaches only attached repos.
@@ -84,7 +85,8 @@ Reads are allowed.
 
 ### Git
 
-- Writes only inside `usealtered/altered-generated-opus`.
+- Writes only inside `generatedcomputer/altered-generated` (this repository, formerly
+  `alteredcomputer/altered-generated-opus`) and `generatedcomputer/altered-knowledge-base`.
 - **Always branch from a freshly fetched `origin/main`.** A restarted session can resume with an
   older branch checked out, and cutting a new branch from it silently reverts work that was already
   merged. Start every session with `git fetch origin main && git checkout main && git reset --hard
@@ -226,7 +228,8 @@ Read-only. Clone on demand, outside this repo. Never vendor into this tree.
   `.context/strategy-generated/sources/gtm-master-chat.jsonl` (316K, JSONL), which is the richest
   record of how the offer was reasoned out, and the settlement ledger at
   `.context/strategy-generated/SETTLEMENTS.md`.
-- `usealtered/altered-generated` - the previous attempt. Intent is useful, execution is not.
+- `usealtered/altered-generated` - the previous attempt, not this repository despite the shared
+  name. Intent is useful, execution is not.
 - **Apple Notes exports** - the owner has roughly 97% of his notes exported to a repo prefixed
   `altered`, containing foundational thinking on distillation, the data primitives, and a concept
   called **Liminal** which is the conceptual ancestor of this repo's feature graph. Not visible to
