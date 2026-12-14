@@ -18,7 +18,9 @@
         "db": "pnpm --silent --filter @opus/db run cli",
         "koa": "pnpm --silent --filter @opus/koa run cli",
         "menubar": "node apps/shell/Tools/menubar.mjs",
-        "tui": "pnpm --silent --filter @opus/thought-tui run start"
+        "tui": "pnpm --silent --filter @opus/thought-tui run start",
+        "lab": "pnpm --silent --filter @opus/lab run cli",
+        "lab:dev": "pnpm --silent --filter @opus/lab run dev"
     },
     "devDependencies": {
         "@biomejs/biome": "2.5.8",

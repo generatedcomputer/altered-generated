@@ -1328,6 +1328,96 @@ const nodes = defineNodes([
         data: { quality: { logging: true, errorHandling: true, tests: false, security: true } }
     },
 
+    //  === Lab ===
+
+    {
+        id: "lab",
+        title: "Lab server",
+        description:
+            "A small Hono server for prototyping features end to end, Koa-style: each feature mounts its own routes and CLI commands, and keeps its state in Upstash Redis. Runs locally with `pnpm lab:dev`; built to deploy to Vercel later. Not deployed yet.",
+        sources: [
+            "apps/lab/package.json",
+            "apps/lab/tsconfig.json",
+            "apps/lab/.gitignore",
+            "apps/lab/.env.example",
+            "apps/lab/README.md",
+            "apps/lab/src/index.ts",
+            "apps/lab/src/serve.ts",
+            "apps/lab/src/env.ts",
+            "apps/lab/src/log.ts",
+            "apps/lab/src/redis.ts",
+            "apps/lab/src/cli.ts"
+        ],
+        status: "in-progress",
+        data: { quality: { logging: true, errorHandling: true, tests: "n/a", security: true } }
+    },
+    {
+        id: "lab-wake-call",
+        parent: "lab",
+        title: "Wake call",
+        description:
+            "Prototype (D376). A phone call that gets him out of bed: ElevenLabs listens and speaks over his Twilio number, and every turn of the conversation is our own AI SDK agent loop. Scheduled once or daily from the CLI.",
+        status: "in-progress",
+        data: { quality: { logging: true, errorHandling: true, tests: true, security: true } }
+    },
+    {
+        id: "lab-wake-call-config",
+        parent: "lab-wake-call",
+        title: "Config in Redis",
+        description:
+            "Model, time zone, persona, private context, voice, speech model, and opening line, stored in Redis so a deployed server picks up a change on the next call. Also records the ElevenLabs resources created, pending calls, delivery claims, and the wake log.",
+        sources: ["apps/lab/src/wake-call/store.ts"],
+        status: "in-progress",
+        data: {
+            quality: { logging: "n/a", errorHandling: true, tests: false, security: true },
+            controls: [
+                "llmModel",
+                "timeZone",
+                "persona",
+                "context",
+                "voiceId",
+                "ttsModel",
+                "firstMessage"
+            ]
+        }
+    },
+    {
+        id: "lab-wake-call-conversation",
+        parent: "lab-wake-call",
+        title: "Conversation loop",
+        description:
+            "The custom LLM endpoint ElevenLabs calls each turn: a bearer-checked OpenAI-compatible route that runs a ToolLoopAgent (Claude Sonnet 5.5 through OpenRouter) with the caller persona, and streams speech-ready text back. Tools: confirm he is up, schedule a callback for a time he names, and end the call through ElevenLabs.",
+        sources: [
+            "apps/lab/src/wake-call/agent.ts",
+            "apps/lab/src/wake-call/persona.ts",
+            "apps/lab/src/wake-call/openai-compat.ts",
+            "apps/lab/src/wake-call/openai-compat.test.ts",
+            "apps/lab/src/wake-call/routes.ts"
+        ],
+        relations: [
+            { type: "uses", to: "lab-wake-call-config" },
+            { type: "uses", to: "lab-wake-call-scheduling" }
+        ],
+        status: "in-progress",
+        data: { quality: { logging: true, errorHandling: true, tests: true, security: true } }
+    },
+    {
+        id: "lab-wake-call-scheduling",
+        parent: "lab-wake-call",
+        title: "Dialing and scheduling",
+        description:
+            "Places the call through ElevenLabs' Twilio integration, only ever to the operator's own number, and schedules it with QStash: once at a time read in his zone, or daily on a UTC cron. The dial route verifies QStash signatures and never rings twice for one delivery.",
+        sources: [
+            "apps/lab/src/wake-call/calls.ts",
+            "apps/lab/src/wake-call/elevenlabs.ts",
+            "apps/lab/src/wake-call/time.ts",
+            "apps/lab/src/wake-call/time.test.ts"
+        ],
+        relations: [{ type: "uses", to: "lab-wake-call-config" }],
+        status: "in-progress",
+        data: { quality: { logging: true, errorHandling: true, tests: true, security: true } }
+    },
+
     //  === Tooling ===
 
     {

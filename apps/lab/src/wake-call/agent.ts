@@ -1,0 +1,68 @@
+import { createOpenRouter } from "@openrouter/ai-sdk-provider"
+import { hasToolCall, isStepCount, ToolLoopAgent, tool } from "ai"
+import { z } from "zod"
+import { requireEnv } from "../env.ts"
+import { scheduleOnce } from "./calls.ts"
+import { buildInstructions } from "./persona.ts"
+import { recordWake, type WakeConfig } from "./store.ts"
+import { formatLocal, parseWhen } from "./time.ts"
+
+const DAY = 24 * 60 * 60 * 1000
+
+/**
+ * The tools of the wake call. `end_call` has no executor on purpose: the loop stops on it and the
+ * call is handed to ElevenLabs' own end_call system tool, which hangs up after the farewell.
+ */
+const wakeTools = (config: WakeConfig, now: Date) => ({
+    confirm_awake: tool({
+        description:
+            "Record that he is out of bed, with the plan he committed to for the next thirty minutes.",
+        inputSchema: z.object({
+            plan: z
+                .string()
+                .describe("His plan in his words: coffee, light, run, first work block.")
+        }),
+        execute: async ({ plan }) => {
+            await recordWake(plan)
+            return "Recorded."
+        }
+    }),
+    schedule_callback: tool({
+        description:
+            "Schedule the next wake call when he truly needs more sleep. Afterwards, tell him the time and end the call.",
+        inputSchema: z.object({
+            at: z
+                .string()
+                .describe(
+                    "ISO 8601 time with the current offset, for example 2026-12-14T09:00:00-06:00."
+                ),
+            reason: z.string().describe("Why he is going back to sleep, in a few words.")
+        }),
+        execute: async ({ at, reason }) => {
+            const when = parseWhen(at, now, config.timeZone)
+            const delta = when.getTime() - Date.now()
+            if (delta <= 0)
+                return `That time is in the past. It is ${formatLocal(now, config.timeZone)}.`
+            if (delta > DAY) return "That is more than a day away. Pick a time within the next day."
+            await scheduleOnce(when, `callback: ${reason}`)
+            return `Scheduled for ${formatLocal(when, config.timeZone)}.`
+        }
+    }),
+    end_call: tool({
+        description: "Hang up. Use after the final directive.",
+        inputSchema: z.object({
+            reason: z.string().describe("Why the call is ending."),
+            message: z.string().describe("A short farewell spoken before hanging up.")
+        }),
+        //  Never produced here; declared so a tool without an executor still types as part of a ToolSet.
+        outputSchema: z.string()
+    })
+})
+
+export const createWakeAgent = (config: WakeConfig, now: Date) =>
+    new ToolLoopAgent({
+        model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(config.llmModel),
+        instructions: buildInstructions(config, now),
+        tools: wakeTools(config, now),
+        stopWhen: [isStepCount(5), hasToolCall("end_call")]
+    })
