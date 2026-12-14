@@ -1,0 +1,124 @@
+import { z } from "zod"
+import { redis } from "../redis.ts"
+import { DEFAULT_PERSONA } from "./persona.ts"
+
+/**
+ * Everything a person may want to change about the wake call. It lives in Redis, so a deployed
+ * server picks up a change on the next call without a redeploy. The CLI edits it.
+ */
+export const configSchema = z.object({
+    /** OpenRouter model id for the agent loop. */
+    llmModel: z.string().min(1),
+    /** IANA zone used to read and speak times. */
+    timeZone: z.string().min(1),
+    /** Who the caller is and how they talk. Public-safe; the default lives in persona.ts. */
+    persona: z.string().min(1),
+    /** Private context (goals, routines). Set from a local file, never committed. */
+    context: z.string(),
+    /** ElevenLabs voice. Synced onto the ElevenLabs agent. */
+    voiceId: z.string().min(1),
+    /** ElevenLabs TTS model. Synced onto the ElevenLabs agent. */
+    ttsModel: z.string().min(1),
+    /** The opening line, spoken the moment the call connects. Synced onto the ElevenLabs agent. */
+    firstMessage: z.string().min(1)
+})
+
+export type WakeConfig = z.infer<typeof configSchema>
+
+/** The keys that live on the ElevenLabs agent as well, so a change must be synced there. */
+export const AGENT_KEYS = ["voiceId", "ttsModel", "firstMessage", "llmModel"] as const
+
+export const DEFAULT_CONFIG: WakeConfig = {
+    llmModel: "anthropic/claude-sonnet-5.5",
+    timeZone: "America/Edmonton",
+    persona: DEFAULT_PERSONA,
+    context: "",
+    //  "Adam", a stock voice. `pnpm lab voices` lists the account's voices to pick from.
+    voiceId: "pNInz6obpgDQGcFmaJgB",
+    ttsModel: "eleven_v4_turbo",
+    firstMessage: "Get up. Feet on the floor. Now. Talk to me."
+}
+
+/** The ElevenLabs resources this feature created, recorded by the CLI's setup commands. */
+const resourcesSchema = z.object({
+    secretId: z.string().optional(),
+    agentId: z.string().optional(),
+    phoneNumberId: z.string().optional()
+})
+
+export type WakeResources = z.infer<typeof resourcesSchema>
+
+const KEYS = {
+    config: "lab:wake-call:config",
+    resources: "lab:wake-call:resources",
+    pending: "lab:wake-call:pending",
+    dialed: (messageId: string) => `lab:wake-call:dialed:${messageId}`,
+    signature: (signature: string) => `lab:wake-call:signature:${signature}`,
+    wakeLog: "lab:wake-call:log"
+}
+
+export const readConfig = async (): Promise<WakeConfig> => {
+    const stored = await redis().get(KEYS.config)
+    if (stored === null) throw new Error("No wake-call config in Redis. Run: pnpm lab config init")
+    return configSchema.parse(stored)
+}
+
+export const writeConfig = async (config: WakeConfig): Promise<void> => {
+    await redis().set(KEYS.config, configSchema.parse(config))
+}
+
+export const hasConfig = async (): Promise<boolean> => (await redis().exists(KEYS.config)) === 1
+
+export const readResources = async (): Promise<WakeResources> =>
+    resourcesSchema.parse((await redis().get(KEYS.resources)) ?? {})
+
+export const writeResources = async (resources: WakeResources): Promise<void> => {
+    await redis().set(KEYS.resources, resourcesSchema.parse(resources))
+}
+
+/** A one-off call waiting in QStash, keyed by QStash message id. */
+const pendingSchema = z.object({ at: z.string(), reason: z.string() })
+export type PendingCall = z.infer<typeof pendingSchema> & { messageId: string }
+
+export const addPending = async (messageId: string, at: Date, reason: string): Promise<void> => {
+    await redis().hset(KEYS.pending, { [messageId]: { at: at.toISOString(), reason } })
+}
+
+export const removePending = async (messageId: string): Promise<void> => {
+    await redis().hdel(KEYS.pending, messageId)
+}
+
+export const listPending = async (): Promise<PendingCall[]> => {
+    const all = (await redis().hgetall<Record<string, unknown>>(KEYS.pending)) ?? {}
+    return Object.entries(all)
+        .map(([messageId, value]) => ({ messageId, ...pendingSchema.parse(value) }))
+        .sort((a, b) => a.at.localeCompare(b.at))
+}
+
+const SIX_MINUTES = 6 * 60
+
+/**
+ * Claims a QStash delivery once. Returns false for a replayed signature or a retried message
+ * that already dialed, so one schedule never rings twice.
+ */
+export const claimDelivery = async (signature: string, messageId: string): Promise<boolean> => {
+    const fresh = await redis().set(KEYS.signature(signature), 1, { nx: true, ex: SIX_MINUTES })
+    if (fresh === null) return false
+    const first = await redis().set(KEYS.dialed(messageId), 1, { nx: true, ex: 60 * 60 * 24 })
+    return first !== null
+}
+
+export const releaseDelivery = async (messageId: string): Promise<void> => {
+    await redis().del(KEYS.dialed(messageId))
+}
+
+/** What he committed to when he confirmed he was up. */
+const wakeEntrySchema = z.object({ at: z.string(), plan: z.string() })
+export type WakeEntry = z.infer<typeof wakeEntrySchema>
+
+export const recordWake = async (plan: string): Promise<void> => {
+    await redis().lpush(KEYS.wakeLog, { at: new Date().toISOString(), plan })
+}
+
+export const listWakes = async (count: number): Promise<WakeEntry[]> =>
+    (await redis().lrange(KEYS.wakeLog, 0, count - 1)).map(entry => wakeEntrySchema.parse(entry))

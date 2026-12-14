@@ -1,0 +1,185 @@
+import { readFile } from "node:fs/promises"
+import { publicUrl, requireEnv } from "./env.ts"
+import { describeError } from "./log.ts"
+import { cancel, listScheduled, placeCall, scheduleDaily, scheduleOnce } from "./wake-call/calls.ts"
+import {
+    createAgent,
+    createSecret,
+    importTwilioNumber,
+    listVoices,
+    updateAgent
+} from "./wake-call/elevenlabs.ts"
+import {
+    AGENT_KEYS,
+    configSchema,
+    DEFAULT_CONFIG,
+    hasConfig,
+    listWakes,
+    readConfig,
+    readResources,
+    type WakeConfig,
+    writeConfig,
+    writeResources
+} from "./wake-call/store.ts"
+import { dailyCronUtc, formatLocal, parseWhen } from "./wake-call/time.ts"
+
+const USAGE = `pnpm lab <command>
+
+  config show                 print the wake-call config (context shown by length only)
+  config init                 write the default config (refuses to overwrite)
+  config set <key> <value>    change one key; agent keys are synced to ElevenLabs
+  config context <file>       upload private context from a local file
+
+  voices                      list the ElevenLabs voices on the account
+  agent sync                  create or update the ElevenLabs agent (and its LLM secret)
+  phone import                hand the Twilio number to ElevenLabs
+
+  call now                    ring now
+  call at <when>              ring once: 2026-12-14T04:00 (local), ISO with offset, or "in 2h"
+  call daily <HH:mm>          ring every day at a local time
+  call list                   show what is scheduled
+  call cancel <id>            cancel a one-off or a daily call
+  log                         recent wake confirmations`
+
+const llmUrl = (): string => `${publicUrl()}/wake-call/llm`
+
+const syncAgent = async (config: WakeConfig): Promise<string> => {
+    const resources = await readResources()
+    let secretId = resources.secretId
+    if (secretId === undefined) {
+        secretId = (await createSecret("lab-wake-call-llm", requireEnv("LAB_LLM_SECRET"))).secret_id
+        await writeResources({ ...resources, secretId })
+    }
+    if (resources.agentId !== undefined) {
+        await updateAgent(resources.agentId, config, llmUrl(), secretId)
+        return `Updated agent ${resources.agentId} (LLM at ${llmUrl()}).`
+    }
+    const { agent_id: agentId } = await createAgent(config, llmUrl(), secretId)
+    await writeResources({ ...(await readResources()), agentId })
+    return `Created agent ${agentId} (LLM at ${llmUrl()}).`
+}
+
+const commands: Record<string, (args: string[]) => Promise<string>> = {
+    "config show": async () => {
+        const { context, ...rest } = await readConfig()
+        return JSON.stringify({ ...rest, context: `${context.length} characters` }, null, 2)
+    },
+    "config init": async () => {
+        if (await hasConfig())
+            return "A config already exists. Use: pnpm lab config set <key> <value>"
+        await writeConfig(DEFAULT_CONFIG)
+        return "Wrote the default config."
+    },
+    "config set": async ([key, ...words]) => {
+        const keys = Object.keys(configSchema.shape)
+        if (key === undefined || !keys.includes(key) || key === "context") {
+            throw new Error(
+                `Usage: config set <key> <value>. Keys: ${keys.filter(k => k !== "context").join(", ")}`
+            )
+        }
+        const config = configSchema.parse({ ...(await readConfig()), [key]: words.join(" ") })
+        await writeConfig(config)
+        const agentKey = (AGENT_KEYS as readonly string[]).includes(key)
+        const synced =
+            agentKey && (await readResources()).agentId !== undefined
+                ? ` ${await syncAgent(config)}`
+                : ""
+        return `Set ${key}.${synced}`
+    },
+    "config context": async ([file]) => {
+        if (file === undefined) throw new Error("Usage: config context <file>")
+        const context = await readFile(file, "utf8")
+        await writeConfig({ ...(await readConfig()), context })
+        return `Uploaded ${context.length} characters of context.`
+    },
+    voices: async () => {
+        const { voices } = await listVoices()
+        return voices
+            .map(voice => {
+                const labels = Object.values(voice.labels ?? {}).join(", ")
+                return `${voice.voice_id}  ${voice.name} [${voice.category ?? "?"}] ${labels}\n    ${voice.preview_url ?? ""}`
+            })
+            .join("\n")
+    },
+    "agent sync": async () => syncAgent(await readConfig()),
+    "phone import": async () => {
+        const phoneNumber = requireEnv("TWILIO_PHONE_NUMBER")
+        const { phone_number_id: phoneNumberId } = await importTwilioNumber({
+            label: "lab wake call",
+            phoneNumber,
+            accountSid: requireEnv("TWILIO_ACCOUNT_SID"),
+            authToken: requireEnv("TWILIO_AUTH_TOKEN")
+        })
+        await writeResources({ ...(await readResources()), phoneNumberId })
+        return `Imported ${phoneNumber} as ${phoneNumberId}.`
+    },
+    "call now": async () => {
+        const { conversationId } = await placeCall("now")
+        return `Ringing. Conversation ${conversationId ?? "(no id returned)"}.`
+    },
+    "call at": async words => {
+        const { timeZone } = await readConfig()
+        const now = new Date()
+        const at = parseWhen(words.join(" "), now, timeZone)
+        if (at.getTime() <= now.getTime())
+            throw new Error(`${formatLocal(at, timeZone)} is in the past.`)
+        const id = await scheduleOnce(at, "manual")
+        return `Scheduled ${formatLocal(at, timeZone)}. Id ${id}`
+    },
+    "call daily": async ([time]) => {
+        const { timeZone } = await readConfig()
+        const cron = dailyCronUtc(time ?? "", new Date(), timeZone)
+        const id = await scheduleDaily(cron)
+        return `Daily at ${time} ${timeZone} (cron "${cron}" UTC). Id ${id}`
+    },
+    "call list": async () => {
+        const { timeZone } = await readConfig()
+        const { pending, daily } = await listScheduled()
+        const lines = [
+            ...pending.map(
+                call =>
+                    `once   ${call.messageId}  ${formatLocal(new Date(call.at), timeZone)}  (${call.reason})`
+            ),
+            ...daily.map(
+                schedule =>
+                    `daily  ${schedule.scheduleId}  cron "${schedule.cron}" UTC${schedule.isPaused ? " (paused)" : ""}`
+            )
+        ]
+        return lines.length === 0 ? "Nothing scheduled." : lines.join("\n")
+    },
+    "call cancel": async ([id]) => {
+        if (id === undefined) throw new Error("Usage: call cancel <id>")
+        return `Cancelled the ${await cancel(id)} call ${id}.`
+    },
+    log: async () => {
+        const { timeZone } = await readConfig()
+        const wakes = await listWakes(14)
+        return wakes.length === 0
+            ? "No confirmations yet."
+            : wakes
+                  .map(wake => `${formatLocal(new Date(wake.at), timeZone)}  ${wake.plan}`)
+                  .join("\n")
+    }
+}
+
+const [first = "", second = "", ...rest] = process.argv.slice(2)
+const pair = commands[`${first} ${second}`]
+const single = commands[first]
+const run =
+    pair !== undefined
+        ? () => pair(rest)
+        : single !== undefined
+          ? () => single([second, ...rest].filter(Boolean))
+          : undefined
+
+if (run === undefined) {
+    process.stdout.write(`${USAGE}\n`)
+    process.exitCode = first === "" || first === "help" ? 0 : 1
+} else {
+    try {
+        process.stdout.write(`${await run()}\n`)
+    } catch (error) {
+        process.stderr.write(`${describeError(error)}\n`)
+        process.exitCode = 1
+    }
+}

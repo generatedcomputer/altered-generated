@@ -1,0 +1,26 @@
+{
+    "name": "@opus/lab",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "node --experimental-strip-types --no-warnings=ExperimentalWarning --env-file-if-exists=.env.local src/serve.ts",
+        "cli": "node --experimental-strip-types --no-warnings=ExperimentalWarning --env-file-if-exists=.env.local src/cli.ts",
+        "check:types": "tsc --noEmit",
+        "check:tests": "vitest run"
+    },
+    "dependencies": {
+        "@hono/node-server": "2.1.11",
+        "@openrouter/ai-sdk-provider": "3.1.0",
+        "@upstash/qstash": "2.13.0",
+        "@upstash/redis": "1.41.1",
+        "ai": "7.0.113",
+        "hono": "5.0.2",
+        "zod": "4.6.5"
+    },
+    "devDependencies": {
+        "@types/node": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:"
+    }
+}
