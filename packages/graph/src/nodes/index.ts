@@ -1356,7 +1356,7 @@ const nodes = defineNodes([
         parent: "apple-shell-macos",
         title: "Build and install command",
         description:
-            "`pnpm shell` builds the Mac app, replaces the copy in Applications (only if that copy is this app), and opens it as ALTERED (Generated).",
+            "`pnpm shell` builds the Mac app, replaces the copy in Applications (only if that copy is this app), and opens it as ALTERED (Generated) on this repository's own editor, served with live reload until stopped.",
         sources: ["apps/shell/Tools/app.mjs", "apps/shell/Tools/run.mjs"],
         status: "done",
         data: { quality: { logging: true, errorHandling: true, tests: "n/a", security: true } }
