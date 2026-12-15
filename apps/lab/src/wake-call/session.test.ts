@@ -28,6 +28,7 @@ const session = (over: Partial<CallSession> = {}): CallSession => ({
     lookups: [],
     turn: 1,
     earlier: [],
+    machine: false,
     ...over
 })
 const limits = { maxAttempts: 3, stoppedAt: null }

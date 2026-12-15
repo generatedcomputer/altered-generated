@@ -133,14 +133,14 @@ export const createCallAgent = (
     config: WakeConfig,
     now: Date,
     session: CallSession,
-    { silent }: { silent: boolean }
+    { silent, recent }: { silent: boolean; recent: string }
 ) =>
     new ToolLoopAgent({
         model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(
             config.llmModel,
             { reasoning: { effort: config.reasoning } }
         ),
-        instructions: buildInstructions(config, now, session),
+        instructions: buildInstructions(config, now, session, recent),
         tools: callTools(config, now, session),
         activeTools:
             session.request.mode === "morning" && session.plan === null

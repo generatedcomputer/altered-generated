@@ -50,6 +50,8 @@ export type CallSession = {
     /** True once the caller itself ended the call, or booked the next one. */
     done: boolean
     lookups: Lookup[]
+    /** True once a voicemail was recognised. */
+    machine: boolean
     /** What was said on the call this one resumes. */
     earlier: EarlierLine[]
     /** How many turns the caller has taken. */
@@ -97,6 +99,7 @@ export const readSession = async (id: string): Promise<CallSession | null> => {
         callSid: typeof stored.callSid === "string" ? stored.callSid : null,
         plan: stored.plan === undefined ? null : String(stored.plan),
         done: isDone(stored),
+        machine: stored.machine !== undefined,
         earlier: earlierSchema.parse(stored.earlier ?? []),
         turn: Number(stored.turn ?? 0),
         lookups: Object.entries(stored)
@@ -130,6 +133,7 @@ export const releaseRedial = (id: string) => redis().hdel(key(id), "redialed")
 
 export const setPlan = (id: string, plan: string) => redis().hset(key(id), { plan })
 export const setDone = (id: string) => redis().hset(key(id), { done: 1 })
+export const setMachine = (id: string) => redis().hset(key(id), { machine: 1 })
 export const setGoodbye = (id: string, turn: number) => redis().hset(key(id), { goodbyeTurn: turn })
 export const writeLookup = (sessionId: string, { id, ...lookup }: Lookup) =>
     redis().hset(key(sessionId), { [`${LOOKUP}${id}`]: lookup })

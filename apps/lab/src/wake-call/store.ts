@@ -2,6 +2,9 @@ import { z } from "zod"
 import { redis } from "../redis.ts"
 import { DEFAULT_KOA_PERSONA, DEFAULT_PERSONA } from "./persona.ts"
 
+/** A stock voice. `pnpm lab voices` lists the account's voices to pick from. */
+const ADAM = "pNInz6obpgDQGcFmaJgB"
+
 /**
  * Everything a person may want to change about the wake call. It lives in Redis, so a deployed
  * server picks up a change on the next call without a redeploy. The CLI edits it.
@@ -27,8 +30,10 @@ export const configSchema = z.object({
     persona: z.string().min(1),
     /** Private context (goals, routines). Set from a local file, never committed. */
     context: z.string(),
-    /** ElevenLabs voice. Synced onto the ElevenLabs agent. */
+    /** ElevenLabs voice of the morning call, and the default. Synced onto the ElevenLabs agent. */
     voiceId: z.string().min(1),
+    /** ElevenLabs voice of Koa mode. */
+    koaVoiceId: z.string().min(1).default(ADAM),
     /** ElevenLabs TTS model. Synced onto the ElevenLabs agent. */
     ttsModel: z.string().min(1),
     /** The opening line when a call could not be planned. Synced onto the ElevenLabs agent. */
@@ -53,8 +58,8 @@ export const DEFAULT_CONFIG: WakeConfig = {
     timeZone: "America/Edmonton",
     persona: DEFAULT_PERSONA,
     context: "",
-    //  "Adam", a stock voice. `pnpm lab voices` lists the account's voices to pick from.
-    voiceId: "pNInz6obpgDQGcFmaJgB",
+    voiceId: ADAM,
+    koaVoiceId: ADAM,
     ttsModel: "eleven_v4_turbo",
     firstMessage: "Get up. Feet on the floor. Now. Talk to me."
 }

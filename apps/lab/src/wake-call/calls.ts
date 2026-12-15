@@ -3,8 +3,10 @@ import { publicUrl, requireEnv } from "../env.ts"
 import { log } from "../log.ts"
 import { answerBrief, comebackBrief, prepareBrief } from "./brief.ts"
 import { listConversations, readConversation, registerCall } from "./elevenlabs.ts"
+import { catchUp, forget, summarizeCall } from "./memory.ts"
 import {
     afterCall,
+    type CallMode,
     type CallRequest,
     type CallSession,
     claimRedial,
@@ -15,6 +17,7 @@ import {
     readStop,
     releaseRedial,
     setCallSid,
+    setMachine,
     wantsRedial
 } from "./session.ts"
 import {
@@ -23,7 +26,8 @@ import {
     readConfig,
     readResources,
     removePending,
-    type WakeBrief
+    type WakeBrief,
+    type WakeConfig
 } from "./store.ts"
 import { callStatus, dial, hangUp } from "./twilio.ts"
 
@@ -55,8 +59,15 @@ const ring = async (
     return callSid
 }
 
-export const placeCall = async (request: CallRequest): Promise<string> =>
-    ring(request, await prepareBrief(await readConfig(), request))
+export const placeCall = async (request: CallRequest): Promise<string> => {
+    const config = await readConfig()
+    //  Nobody is on the line yet, so there is time to finish the notes on the last call.
+    await catchUp(config)
+    return ring(request, await prepareBrief(config, request))
+}
+
+const voiceFor = (config: WakeConfig, mode: CallMode): string =>
+    mode === "morning" ? config.voiceId : config.koaVoiceId
 
 export const agentId = async (): Promise<string> => {
     const resources = await readResources()
@@ -94,30 +105,39 @@ export const connectCall = async (callSid: string): Promise<string> => {
         to: requireEnv("OPERATOR_PHONE_NUMBER"),
         direction: "outbound",
         firstMessage: session.brief.opener,
+        voiceId: voiceFor(await readConfig(), session.request.mode),
         sessionId: session.id,
         mode: session.request.mode
     })
 }
 
 /** He rang us: Koa answers, with nothing slow in the way. */
-export const answerCall = async (callSid: string): Promise<string> => {
+export const answerCall = async (
+    callSid: string
+): Promise<{ twiml: string; sessionId: string }> => {
     const request: CallRequest = { mode: "koa", reason: "he rang you", attempt: 1 }
-    const [brief, agent] = await Promise.all([answerBrief(), agentId()])
+    const [config, brief, agent] = await Promise.all([readConfig(), answerBrief(), agentId()])
     const sessionId = await createSession(request, brief)
     await setCallSid(sessionId, callSid)
-    return registerCall({
+    const twiml = await registerCall({
         agentId: agent,
         from: requireEnv("OPERATOR_PHONE_NUMBER"),
         to: requireEnv("TWILIO_PHONE_NUMBER"),
         direction: "inbound",
         firstMessage: brief.opener,
+        voiceId: voiceFor(config, request.mode),
         sessionId,
         mode: request.mode
     })
+    return { twiml, sessionId }
 }
 
 /** A machine picked up: hang up before anything is left on it. The end of the call redials. */
-export const leaveMachine = (callSid: string): Promise<void> => hangUp(callSid)
+export const leaveMachine = async (callSid: string): Promise<void> => {
+    const session = await readSessionByCall(callSid)
+    if (session !== null) await setMachine(session.id)
+    await hangUp(callSid)
+}
 
 let qstash: Client | undefined
 const client = (): Client => {
@@ -167,11 +187,16 @@ const settle = async (
     return next
 }
 
-/** Twilio says a call is over, however it ended. */
-export const endCall = async (callSid: string, status: string): Promise<void> => {
+/** Twilio says a call is over, however it ended. Returns the note-taking still to do. */
+export const endCall = async (callSid: string, status: string): Promise<() => Promise<void>> => {
     const session = await readSessionByCall(callSid)
     if (session === null) throw new Error(`No call session for ${callSid}`)
+    if (session.machine) await forget(session.id)
     await settle(session, status)
+    //  Left to the route to run after answering Twilio, so a redial never waits for it.
+    return async () => {
+        if (!session.machine) await summarizeCall(await readConfig(), session.id)
+    }
 }
 
 /** Looks in every minute, in case Twilio's report that the call ended never arrived. */

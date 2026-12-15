@@ -4,6 +4,7 @@ import { z } from "zod"
 import { requireEnv } from "../env.ts"
 import { describeError, log } from "../log.ts"
 import { loadKnowledge } from "./knowledge.ts"
+import { describeMemories, recall } from "./memory.ts"
 import { PLAIN_SPEECH } from "./persona.ts"
 import type { CallRequest } from "./session.ts"
 import { listBriefs, readDigest, type WakeBrief, type WakeConfig, writeBrief } from "./store.ts"
@@ -79,6 +80,7 @@ export const prepareBrief = async (
     try {
         //  Only calls of the same kind: shown Koa's openers, the morning call opened as Koa.
         const earlier = (await listBriefs(20)).filter(past => past.mode === mode).slice(0, 8)
+        const recent = describeMemories(await recall(), config.timeZone)
         const { output } = await generateText({
             model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(
                 config.briefModel
@@ -90,9 +92,10 @@ export const prepareBrief = async (
                 `It is ${formatLocal(now, config.timeZone)}. Why this call is happening: ${reason}.`,
                 `About him:\n${config.context.trim() || "Nothing provided."}`,
                 `Where his work stands:\n${knowledge || "Unknown today."}`,
+                ...(recent === "" ? [] : [recent]),
                 earlier.length === 0
                     ? "This is the first call."
-                    : `Recent calls, newest first. Do not reuse their openers, jokes, images, or angles:\n${earlier
+                    : `How recent calls opened, newest first. Do not reuse their openers, jokes, images, or angles:\n${earlier
                           .map(past => `- "${past.opener}" / ${past.angles.join(" / ")}`)
                           .join("\n")}`
             ].join("\n\n")

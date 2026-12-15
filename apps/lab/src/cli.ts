@@ -5,6 +5,7 @@ import { describeError } from "./log.ts"
 import {
     agentId,
     cancel,
+    endedPath,
     listScheduled,
     placeCall,
     resumeCall,
@@ -13,6 +14,7 @@ import {
 } from "./wake-call/calls.ts"
 import { createAgent, createSecret, listVoices, updateAgent } from "./wake-call/elevenlabs.ts"
 import { loadKnowledge } from "./wake-call/knowledge.ts"
+import { catchUp, describeMemories, recall } from "./wake-call/memory.ts"
 import { research } from "./wake-call/research.ts"
 import { type CallRequest, stopRedials } from "./wake-call/session.ts"
 import {
@@ -53,6 +55,7 @@ const USAGE = `pnpm lab <command>
   (call now, at, and daily take --koa for the open assistant, --once for no ringing
    again, --redial to ring again in koa mode)
 
+  memory                      what the next call remembers of the last ones
   transcripts [folder]        save new phone calls to the knowledge base checkout
   ask <question>              search the knowledge base the way a call does
   knowledge                   refresh and print what the caller knows about the work
@@ -157,7 +160,8 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
     "phone answer": async () => {
         await routeIncomingCalls(
             requireEnv("TWILIO_PHONE_NUMBER"),
-            `${publicUrl()}/wake-call/incoming`
+            `${publicUrl()}/wake-call/incoming`,
+            `${publicUrl()}${endedPath}`
         )
         return "Ring the number from your phone and Koa answers."
     },
@@ -210,6 +214,11 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
     "call cancel": async ([id]) => {
         if (id === undefined) throw new Error("Usage: call cancel <id>")
         return `Cancelled the ${await cancel(id)} call ${id}.`
+    },
+    memory: async () => {
+        const config = await readConfig()
+        await catchUp(config)
+        return describeMemories(await recall(), config.timeZone) || "Nothing to carry over."
     },
     transcripts: async ([folder = KNOWLEDGE_CALLS]) => {
         const saved = await syncTranscripts(await agentId(), folder, await readConfig())

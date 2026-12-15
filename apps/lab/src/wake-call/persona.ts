@@ -119,7 +119,9 @@ export const buildInstructions = (
         maxMinutes: number
     },
     now: Date,
-    session: CallSession
+    session: CallSession,
+    /** What was said on recent calls. */
+    recent = ""
 ): string => {
     const { brief, plan, lookups, request } = session
     const morning = request.mode === "morning"
@@ -151,6 +153,7 @@ export const buildInstructions = (
         )
     if (config.context.trim() !== "")
         parts.push(`What you know about him and what he is building:\n${config.context.trim()}`)
+    if (recent !== "") parts.push(recent)
     parts.push(...describeLookups(lookups, now.getTime()))
     if (plan !== null && !searching)
         parts.push(

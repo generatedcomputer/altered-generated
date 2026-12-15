@@ -1,4 +1,4 @@
-import type { ModelMessage, TextStreamPart, ToolSet } from "ai"
+import type { TextStreamPart, ToolSet } from "ai"
 import { z } from "zod"
 import { describeError, log } from "../log.ts"
 
@@ -19,6 +19,9 @@ export const chatRequestSchema = z.object({
     elevenlabs_extra_body: z.object({ session: z.string() }).loose().optional()
 })
 
+/** One side of the conversation, in words alone. */
+export type SpokenLine = { role: "user" | "assistant"; content: string }
+
 const textOf = (content: z.infer<typeof contentSchema> | undefined): string =>
     typeof content === "string" ? content : (content ?? []).map(part => part.text ?? "").join("")
 
@@ -28,8 +31,8 @@ const textOf = (content: z.infer<typeof contentSchema> | undefined): string =>
  */
 export const toModelMessages = (
     messages: z.infer<typeof chatRequestSchema>["messages"]
-): ModelMessage[] =>
-    messages.flatMap((message): ModelMessage[] => {
+): SpokenLine[] =>
+    messages.flatMap((message): SpokenLine[] => {
         const text = textOf(message.content).trim()
         if (text === "") return []
         if (message.role === "user") return [{ role: "user", content: text }]

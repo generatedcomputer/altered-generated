@@ -10,6 +10,7 @@ describe("transcripts", () => {
         inbound: false,
         phone: true,
         mode: "koa",
+        session: null,
         lines: [
             { role: "assistant" as const, content: "Hey.", at: 0 },
             { role: "user" as const, content: "Let me think out loud.", at: 65 }
