@@ -82,6 +82,13 @@ describe("buildInstructions", () => {
     const now = new Date("2026-12-15T10:01:00Z")
     const startedAt = "2026-12-15T10:00:50.000Z"
 
+    it("ends on the order to get him up, after anything remembered, until he has a plan", () => {
+        const text = buildInstructions(config, now, session(), "He went to bed late.")
+        expect(text.indexOf("real wake-up call")).toBeGreaterThan(text.indexOf("went to bed late"))
+        const up = session({ plan: "coffee" })
+        expect(buildInstructions(config, now, up)).not.toContain("real wake-up call")
+    })
+
     it("warns him before the time limit cuts the line", () => {
         const late = new Date("2026-12-15T10:26:00Z")
         expect(buildInstructions(config, now, session())).not.toContain("cuts off")

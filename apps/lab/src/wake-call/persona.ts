@@ -155,6 +155,11 @@ export const buildInstructions = (
         parts.push(`What you know about him and what he is building:\n${config.context.trim()}`)
     if (recent !== "") parts.push(recent)
     parts.push(...describeLookups(lookups, now.getTime()))
+    //  Last, because the hour and what he said last night once talked the caller out of the job.
+    if (morning && plan === null)
+        parts.push(
+            "This is the real wake-up call and the time to get up is now, whatever the clock says, however little he slept, and whatever calls you had last night. Last night is over: use it only to know his plan for today. Never tell him it is early, send him back to bed, or offer a later call. A later call happens only if he asks for one and holds to it after you push back."
+        )
     if (plan !== null && !searching)
         parts.push(
             `He is up and his plan is recorded: "${plan}". The job is done. Unless he asks you something, the next time he agrees, says goodbye, or goes silent, say one closing line and call end_call in the same turn.`
