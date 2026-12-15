@@ -81,6 +81,20 @@ extension WebController: WKNavigationDelegate {
         }
     }
 
+    /// An error page from the server is a failed load too: without this, a missing deploy would show
+    /// its bare 404 text as if it were the editor.
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async
+        -> WKNavigationResponsePolicy
+    {
+        guard response.isForMainFrame, phase == .loading,
+            let http = response.response as? HTTPURLResponse, http.statusCode >= 400
+        else { return .allow }
+        let address = http.url?.absoluteString ?? config.startURL.absoluteString
+        log.error("the editor answered \(http.statusCode) at \(address, privacy: .public)")
+        phase = .failed("The editor answered \(http.statusCode) at \(address).")
+        return .cancel
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         phase = .ready
     }

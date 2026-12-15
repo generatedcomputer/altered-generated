@@ -48,11 +48,11 @@ export function build() {
     )
 }
 
-/** Quits the running app, replaces the installed copy with the new build, and starts it. */
-export function restart() {
+/** Quits the running app, replaces the installed copy with the new build, and starts it, on `url` if given. */
+export function restart(url) {
     quit()
     install()
-    start()
+    start(url)
     say(`Running ${APP}`)
 }
 
@@ -70,10 +70,11 @@ function install() {
 }
 
 /** Launch Services refuses (-600) for a moment after the old process is gone, so this retries. */
-function start() {
+function start(url) {
+    const args = url ? ["--env", `ALTERED_SHELL_URL=${url}`, APP] : [APP]
     for (let tries = 1; ; tries++) {
         try {
-            execFileSync("open", [APP], { stdio: "pipe", encoding: "utf8" })
+            execFileSync("open", args, { stdio: "pipe", encoding: "utf8" })
             return
         } catch (error) {
             if (tries === 20) fail(`The app did not start: ${error.stderr || error.message}`)
