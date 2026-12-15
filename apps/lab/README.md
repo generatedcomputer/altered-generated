@@ -34,14 +34,27 @@ pnpm lab:dev
 
 `<when>` is a local time (`2026-12-14T04:00`), an ISO time with an offset, or `in 2h 30m`.
 
-### First run (local, through a tunnel)
+### Deployment
 
-1. Copy `.env.example` to `.env.local` and fill it in.
-2. `pnpm lab:dev`, then expose the port, for example `cloudflared tunnel --url http://localhost:8787`,
-   and set `LAB_PUBLIC_URL` to the tunnel URL.
-3. `pnpm lab config init`, then `pnpm lab config context context.local.md` (git ignores that file).
-4. `pnpm lab agent sync` creates the ElevenLabs agent; `pnpm lab phone import` hands it the Twilio
+Production is `https://generated-lab.vercel.app`, project `generated-lab` on the Generated Computer
+Vercel team. It is not linked to git: a push does not deploy. From the repository root:
+
+```
+set -a; . apps/lab/.env.local; set +a
+VERCEL_ORG_ID=team_pXupCFZg7PgjbRtGurBP4Vpb VERCEL_PROJECT_ID=prj_odCMasFg2GFwEuoMGBoyNWT4olkv \
+  pnpm dlx vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
+```
+
+The root `.vercelignore` keeps private local files out of the upload.
+
+### Setup on a fresh account
+
+1. Copy `.env.example` to `.env.local` and fill it in; set the same values on the Vercel project.
+2. `pnpm lab config init`, then `pnpm lab config context context.local.md` (git ignores that file;
+   the path is relative to `apps/lab`).
+3. `pnpm lab agent sync` creates the ElevenLabs agent; `pnpm lab phone import` hands it the Twilio
    number.
-5. `pnpm lab call now`.
+4. `pnpm lab call now`.
 
-Scheduled calls need a server that stays up at `LAB_PUBLIC_URL`, so they wait for the deployment.
+To test a local server instead, run `pnpm lab:dev` behind a tunnel, set `LAB_PUBLIC_URL` to the
+tunnel URL, and run `pnpm lab agent sync`. Sync again with the production URL afterwards.

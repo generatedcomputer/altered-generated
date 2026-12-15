@@ -1334,8 +1334,9 @@ const nodes = defineNodes([
         id: "lab",
         title: "Lab server",
         description:
-            "A small Hono server for prototyping features end to end, Koa-style: each feature mounts its own routes and CLI commands, and keeps its state in Upstash Redis. Runs locally with `pnpm lab:dev`; built to deploy to Vercel later. Not deployed yet.",
+            "A small Hono server for prototyping features end to end, Koa-style: each feature mounts its own routes and CLI commands, and keeps its state in Upstash Redis. Live at generated-lab.vercel.app on the Generated Computer team, deployed from the CLI; runs locally with `pnpm lab:dev`.",
         sources: [
+            ".vercelignore",
             "apps/lab/package.json",
             "apps/lab/tsconfig.json",
             "apps/lab/.gitignore",

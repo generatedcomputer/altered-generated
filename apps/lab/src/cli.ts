@@ -104,10 +104,16 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
     "agent sync": async () => syncAgent(await readConfig()),
     "phone import": async () => {
         const phoneNumber = requireEnv("TWILIO_PHONE_NUMBER")
+        const accountSid = requireEnv("TWILIO_ACCOUNT_SID")
+        if (!accountSid.startsWith("AC")) {
+            throw new Error(
+                "TWILIO_ACCOUNT_SID must be the Account SID (AC...), with the account's Auth Token. An API key (SK...) cannot import a number."
+            )
+        }
         const { phone_number_id: phoneNumberId } = await importTwilioNumber({
             label: "lab wake call",
             phoneNumber,
-            accountSid: requireEnv("TWILIO_ACCOUNT_SID"),
+            accountSid,
             authToken: requireEnv("TWILIO_AUTH_TOKEN")
         })
         await writeResources({ ...(await readResources()), phoneNumberId })

@@ -64,6 +64,8 @@ const agentBody = (config: WakeConfig, llmUrl: string, secretId: string) => ({
             }
         },
         tts: { voice_id: config.voiceId, model_id: config.ttsModel },
+        //  Off: a speculative turn runs our tools before he has finished speaking.
+        turn: { speculative_turn: false },
         conversation: { max_duration_seconds: 1800 }
     }
 })

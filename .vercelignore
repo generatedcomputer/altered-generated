@@ -1,0 +1,6 @@
+#  CLI deploys upload the working tree and skip only the root .gitignore, so private local files
+#  inside packages are named here.
+.env
+.env.*
+*.local.md
+node_modules
