@@ -136,9 +136,9 @@ export const summarizeCall = async (
             abortSignal: AbortSignal.timeout(SUMMARY_TIMEOUT_MS),
             system: `You write the notes a caller keeps after a phone call, so the next call carries on from it. Plain short sentences, no markdown, under 120 words for a short call and at most 250 for a long one.
 
-Keep, in this order: what he decided or plans to do and when, what he said is dropped, wrong, or out of date, how he wants the calls to go, what he was thinking through and where he left it, and anything left open.
+Keep, in this order: what he decided or plans to do and when, what he said is dropped, wrong, or out of date, how he wants the calls to go if he said so, what he was thinking through and where he left it, and anything left open.
 
-Only what he said or clearly agreed to counts; the caller's own claims do not. His words are speech-to-text, so read past misheard words. Turn "tomorrow" and "tonight" into dates. Call him "he". Never add anything that was not said. If nothing is worth carrying over, reply with exactly: ${NOTHING}`,
+Only what he said or clearly agreed to counts; the caller's own claims do not. His words are speech-to-text, so read past misheard words. Turn "tomorrow" and "tonight" into dates; before 5 a.m. he has not slept yet, so "tomorrow" means the daytime of that same date. Call him "he". Never add anything that was not said, guess at his mood or habits, or repeat the date of the call. If nothing is worth carrying over, reply with exactly: ${NOTHING}`,
             prompt: `The call was on ${formatLocal(new Date(entry.data.at), config.timeZone)}.\n\n${script(lines)}`
         })
         const summary = text.trim()
