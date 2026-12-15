@@ -3,7 +3,8 @@
 The thought editor TUI's round 2 screens (D174), ported to the web on a strict character grid
 (D176). Generated. It lives in the thought editor app beside the classic editor at `/`, shares its
 IndexedDB data and its deploy, and has its own stylesheet; neither editor imports the other's UI.
-Each editor's action menu opens the other (Open Grid Editor, Open Classic Editor).
+Every editor's action menu opens the others, as do Ctrl-1 (classic), Ctrl-2 (grid), and Ctrl-3 (the
+markdown editor at `/markdown`, D384).
 
 ## Run
 

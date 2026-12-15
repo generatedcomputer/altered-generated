@@ -1,0 +1,8 @@
+/**
+ * @remarks A thought and the blank line after it take two lines. Whatever the window's height leaves over goes above the actions line, so the list always ends on a whole line instead of cutting through one. The nine lines are the page's top padding (4), the actions line (1), and the padding under it (4).
+ */
+@layer components {
+    .thoughts-page {
+        --thoughts-remainder: mod(100dvh - 9lh, 2lh);
+    }
+}

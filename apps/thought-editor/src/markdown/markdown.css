@@ -1,0 +1,4 @@
+/* Only this editor's files are scanned, and only its page imports this, so the classic and grid editors never see Tailwind. */
+@import "tailwindcss" source("./");
+@import "./styles/index.css";
+@import "./list/thoughts-list.css";

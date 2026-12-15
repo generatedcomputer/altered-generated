@@ -56,8 +56,9 @@ const THEME: Shortcut = { key: "d", mod: true, shift: true }
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-/** The other editor, sharing the same data (D176). */
+/** The other editors, sharing the same data (D176, D384). */
 const CLASSIC = "/"
+const MARKDOWN = "/markdown"
 
 /**
  * The window every view renders into (D144, D172, D174), as in the TUI: a top bar with ALTERED
@@ -117,7 +118,16 @@ export function Frame(props: FrameProps) {
         id: "classic",
         title: "Open Classic Editor",
         section: "App",
+        shortcut: { key: "1", ctrl: true },
         run: () => location.assign(CLASSIC)
+    }
+
+    const markdown: Action = {
+        id: "markdown",
+        title: "Open Markdown Editor",
+        section: "App",
+        shortcut: { key: "3", ctrl: true },
+        run: () => location.assign(MARKDOWN)
     }
 
     const globals: Action[] = [
@@ -147,6 +157,7 @@ export function Frame(props: FrameProps) {
                 })
         },
         classic,
+        markdown,
         {
             id: "docs",
             title: "Help and Docs",

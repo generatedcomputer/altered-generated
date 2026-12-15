@@ -1,0 +1,41 @@
+@import "./definitions.css";
+
+@theme {
+    --container-measure: calc(var(--altered-line-length) * 1ch);
+}
+
+@theme inline {
+    --font-*: initial;
+
+    --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+
+    --default-font-family: "Geist Mono Variable", ui-monospace, monospace;
+}
+
+@layer base {
+    html {
+        @apply antialiased;
+    }
+
+    body {
+        font-size: calc(var(--altered-font-size) / 16 * 1rem);
+        line-height: var(--altered-line-height);
+
+        font-variant-ligatures: none;
+        overflow-wrap: anywhere;
+
+        @apply text-foreground/48-64;
+    }
+
+    a,
+    button,
+    [role="button"] {
+        text-underline-offset: 0.25em;
+        /* text-decoration-thickness: 0.125em; */
+    }
+
+    a:hover,
+    a:focus-visible {
+        @apply underline;
+    }
+}

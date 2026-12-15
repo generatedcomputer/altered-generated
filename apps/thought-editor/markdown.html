@@ -1,0 +1,37 @@
+<!doctype html>
+<!--
+    The look is the marketing site's markdown renderer, pinned to its dark monochrome variant. Both
+    attributes are its own switches: "light", or "light dark" to follow the system, and "color".
+-->
+<html
+    lang="en"
+    data-preference-color-scheme="dark"
+    data-preference-palette="monochrome"
+>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="robots" content="noindex, nofollow" />
+        <meta name="theme-color" content="#101010" />
+        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/icon-192.png" />
+        <link
+            rel="preload"
+            as="font"
+            type="font/woff2"
+            crossorigin
+            href="./node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2"
+        />
+        <title>ALTERED Markdown</title>
+        <!-- Painted before any script or stylesheet loads, so the first frame is never white. -->
+        <style>
+            html {
+                background: #101010;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="root"></div>
+        <script type="module" src="/src/markdown/main.tsx"></script>
+    </body>
+</html>

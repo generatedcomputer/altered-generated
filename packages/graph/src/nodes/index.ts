@@ -135,7 +135,8 @@ const nodes = defineNodes([
             "apps/web/package.json",
             "apps/web/tsconfig.json",
             "apps/web/next.config.ts",
-            "apps/web/src/app/layout.tsx"
+            "apps/web/src/app/layout.tsx",
+            "apps/web/src/app/icon.svg"
         ],
         status: "done",
         data: {
@@ -924,7 +925,7 @@ const nodes = defineNodes([
         id: "thought-editor",
         title: "Thought editor prototype",
         description:
-            "A Raycast-style, keyboard-first editor for thoughts, datasets, attributes, and schemas, installable as a desktop PWA (D144). Generated and disclosed as such; the long-term editor belongs to the hand-written core. Data lives in the browser's IndexedDB, so it has no server, no API routes, and no credentials. Two static pages share that data and one service worker: the classic editor at / and the grid editor at /grid (D176).",
+            "A Raycast-style, keyboard-first editor for thoughts, datasets, attributes, and schemas, installable as a desktop PWA (D144). Generated and disclosed as such; the long-term editor belongs to the hand-written core. Data lives in the browser's IndexedDB, so it has no server, no API routes, and no credentials. Three static pages share that data and one service worker: the classic editor at /, the grid editor at /grid (D176), and the markdown editor at /markdown (D384).",
         sources: [
             "apps/thought-editor/package.json",
             "apps/thought-editor/tsconfig.json",
@@ -1001,6 +1002,29 @@ const nodes = defineNodes([
         ],
         status: "done",
         data: { quality: { logging: true, errorHandling: true, tests: "n/a", security: "n/a" } }
+    },
+
+    {
+        id: "thought-editor-markdown",
+        parent: "thought-editor",
+        title: "Markdown editor",
+        description:
+            "The new look, from the ground up (D384): thoughts as lines of markdown at /markdown, in the marketing site's renderer styles copied unchanged. Alias, content, and created date on one line each, a blank line between, inside the 64ch measure. Tab and the arrows move a focus that looks like text selected by dragging, and an actions link at the bottom right opens a small menu. Ctrl-1, 2, and 3 switch between the three editors. Viewing and copying only so far.",
+        sources: ["apps/thought-editor/markdown.html", "apps/thought-editor/src/markdown/**"],
+        relations: [
+            { type: "uses", to: "thought-editor-local-store" },
+            { type: "uses", to: "thought-editor-keyboard" }
+        ],
+        status: "in-progress",
+        data: {
+            quality: { logging: true, errorHandling: true, tests: true, security: "n/a" },
+            todos: [
+                {
+                    text: "His review of the look, then the search bar and the bottom bar.",
+                    priority: 1
+                }
+            ]
+        }
     },
 
     //  === Thought editor TUI ===
@@ -1277,7 +1301,7 @@ const nodes = defineNodes([
         id: "apple-shell",
         title: "Apple shell for Mac and iPhone",
         description:
-            "ALTERED as a native app on the Mac and the iPhone: one SwiftUI multiplatform target with one web view on the hosted thought editor, so every deploy is the update and Cmd-N, Cmd-T, and Cmd-W reach the editor instead of a browser (D175). As thin as it can be: no bridge, no plugins, no bundled build. Generated and disclosed as such.",
+            "ALTERED (Generated), a native app on the Mac and the iPhone: one SwiftUI multiplatform target with one web view on the hosted thought editor, so every deploy is the update and Cmd-N, Cmd-T, and Cmd-W reach the editor instead of a browser (D175). As thin as it can be: no bridge, no plugins, no bundled build. Generated and disclosed as such.",
         sources: [
             "apps/shell/project.yml",
             "apps/shell/.gitignore",
@@ -1314,6 +1338,26 @@ const nodes = defineNodes([
             "apps/shell/Shell/Mac.entitlements",
             "apps/shell/Tools/keylog.html"
         ],
+        status: "done",
+        data: { quality: { logging: true, errorHandling: true, tests: "n/a", security: true } }
+    },
+    {
+        id: "apple-shell-summon",
+        parent: "apple-shell-macos",
+        title: "Summon with Option-Space",
+        description:
+            "Option-Space from any app brings the editor to the front ready for keys, and pressed again hides it and returns the keyboard to the app that had it, like Raycast (D384). Works while the app runs, window closed or not, with no Accessibility permission.",
+        sources: ["apps/shell/Shell/Summon_macOS.swift"],
+        status: "done",
+        data: { quality: { logging: true, errorHandling: true, tests: "n/a", security: true } }
+    },
+    {
+        id: "apple-shell-install",
+        parent: "apple-shell-macos",
+        title: "Build and install command",
+        description:
+            "`pnpm shell` builds the Mac app, replaces the copy in Applications (only if that copy is this app), and opens it as ALTERED (Generated).",
+        sources: ["apps/shell/Tools/app.mjs", "apps/shell/Tools/run.mjs"],
         status: "done",
         data: { quality: { logging: true, errorHandling: true, tests: "n/a", security: true } }
     },
