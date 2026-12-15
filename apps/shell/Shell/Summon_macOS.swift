@@ -41,8 +41,10 @@
         private static func toggle() {
             let inFront = NSApp.isActive && NSApp.keyWindow?.isVisible == true
             summonLog.info("\(inFront ? "hiding" : "showing", privacy: .public)")
-            if inFront { NSApp.hide(nil) } else { show() }
+            if inFront { hide() } else { show() }
         }
+
+        static func hide() { NSApp.hide(nil) }
 
         /// The same path as clicking the Dock icon, so a closed window comes back on the same page.
         static func show() {

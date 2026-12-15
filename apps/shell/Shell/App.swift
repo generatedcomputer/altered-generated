@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// ALTERED: a thin native shell around the hosted thought editor (D175). One web view, no bridge,
+/// ALTERED: a thin native shell around the hosted thought editor (D175). One web view, one bridge message,
 /// no plugins; see README.md for what is deliberately not here yet.
 @main
 struct AlteredShellApp: App {
