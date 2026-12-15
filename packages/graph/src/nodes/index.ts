@@ -1373,6 +1373,7 @@ const nodes = defineNodes([
             quality: { logging: "n/a", errorHandling: true, tests: false, security: true },
             controls: [
                 "llmModel",
+                "reasoning",
                 "timeZone",
                 "persona",
                 "context",

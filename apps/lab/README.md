@@ -16,7 +16,7 @@ QStash (once or daily) -> POST /wake-call/dial -> ElevenLabs outbound call over 
 - ElevenLabs Agents handles speech-to-text, turn-taking, interruptions, text-to-speech, and the
   Twilio leg. The agent's LLM is set to "custom LLM", pointing at this server, so the conversation
   is our own AI SDK loop.
-- Config (model, time zone, persona, private context, voice) lives in Redis, so a deployed server
+- Config (model, how long it may think, time zone, persona, private context, voice) lives in Redis, so a deployed server
   picks up a change on the next call.
 - The only number it ever dials is `OPERATOR_PHONE_NUMBER`.
 

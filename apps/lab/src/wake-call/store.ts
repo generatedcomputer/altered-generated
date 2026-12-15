@@ -9,6 +9,8 @@ import { DEFAULT_PERSONA } from "./persona.ts"
 export const configSchema = z.object({
     /** OpenRouter model id for the agent loop. */
     llmModel: z.string().min(1),
+    /** How long the model may think before it speaks. Every step up is silence on the line. */
+    reasoning: z.enum(["none", "minimal", "low", "medium"]).default("minimal"),
     /** IANA zone used to read and speak times. */
     timeZone: z.string().min(1),
     /** Who the caller is and how they talk. Public-safe; the default lives in persona.ts. */
@@ -30,6 +32,7 @@ export const AGENT_KEYS = ["voiceId", "ttsModel", "firstMessage", "llmModel"] as
 
 export const DEFAULT_CONFIG: WakeConfig = {
     llmModel: "anthropic/claude-sonnet-5.5",
+    reasoning: "minimal",
     timeZone: "America/Edmonton",
     persona: DEFAULT_PERSONA,
     context: "",

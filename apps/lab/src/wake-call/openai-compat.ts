@@ -43,10 +43,11 @@ const encoder = new TextEncoder()
  */
 export const toChatCompletionStream = <TOOLS extends ToolSet>(
     parts: AsyncIterable<TextStreamPart<TOOLS>>,
-    input: { model: string; forwardedTools: readonly string[] }
+    input: { model: string; forwardedTools: readonly string[]; startedAt?: number }
 ): ReadableStream<Uint8Array> => {
     const id = `chatcmpl-${crypto.randomUUID()}`
     const created = Math.floor(Date.now() / 1000)
+    const startedAt = input.startedAt ?? Date.now()
     const chunk = (delta: Record<string, unknown>, finishReason: string | null = null) =>
         encoder.encode(
             `data: ${JSON.stringify({
@@ -62,10 +63,12 @@ export const toChatCompletionStream = <TOOLS extends ToolSet>(
         async start(controller) {
             let finishReason = "stop"
             let toolIndex = 0
+            let firstWordsMs: number | null = null
             controller.enqueue(chunk({ role: "assistant" }))
             try {
                 for await (const part of parts) {
                     if (part.type === "text-delta" && part.text !== "") {
+                        firstWordsMs ??= Date.now() - startedAt
                         controller.enqueue(chunk({ content: part.text }))
                     } else if (part.type === "tool-call") {
                         log("wake-call.tool-call", { tool: part.toolName })
@@ -99,6 +102,11 @@ export const toChatCompletionStream = <TOOLS extends ToolSet>(
                 //  Mid-stream there is no status code left to set; end the turn cleanly and log it.
                 log("wake-call.turn-failed", { error: describeError(error) })
             }
+            log("wake-call.turn-done", {
+                firstWordsMs,
+                totalMs: Date.now() - startedAt,
+                finishReason
+            })
             controller.enqueue(chunk({}, finishReason))
             controller.enqueue(encoder.encode("data: [DONE]\n\n"))
             controller.close()

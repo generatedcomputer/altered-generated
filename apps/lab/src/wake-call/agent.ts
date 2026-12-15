@@ -1,5 +1,5 @@
 import { createOpenRouter } from "@openrouter/ai-sdk-provider"
-import { hasToolCall, isStepCount, ToolLoopAgent, tool } from "ai"
+import { hasToolCall, isStepCount, type StopCondition, ToolLoopAgent, tool } from "ai"
 import { z } from "zod"
 import { requireEnv } from "../env.ts"
 import { scheduleCallback } from "./calls.ts"
@@ -11,7 +11,7 @@ const DAY = 24 * 60 * 60 * 1000
 
 /**
  * The tools of the wake call. `end_call` has no executor on purpose: the loop stops on it and the
- * call is handed to ElevenLabs' own end_call system tool, which hangs up after the farewell.
+ * call is handed to ElevenLabs' own end_call system tool, which hangs up once the spoken text ends.
  */
 const wakeTools = (config: WakeConfig, now: Date) => ({
     confirm_awake: tool({
@@ -49,24 +49,35 @@ const wakeTools = (config: WakeConfig, now: Date) => ({
         }
     }),
     end_call: tool({
-        description: "Hang up. Use after the final directive.",
+        description: "Hang up. Say the farewell as normal speech first, then call this.",
         inputSchema: z.object({
-            reason: z.string().describe("Why the call is ending."),
-            message: z.string().describe("A short farewell spoken before hanging up.")
+            reason: z.string().describe("Why the call is ending, in three words or fewer.")
         }),
         //  Never produced here; declared so a tool without an executor still types as part of a ToolSet.
         outputSchema: z.string()
     })
 })
 
+/**
+ * Recording his plan needs no follow-up once he has been answered; another step would only make
+ * the caller talk twice.
+ */
+const recordedAfterSpeaking: StopCondition<ReturnType<typeof wakeTools>> = ({ steps }) => {
+    const last = steps.at(-1)
+    return (
+        last !== undefined &&
+        last.text.trim() !== "" &&
+        last.toolCalls.every(call => call.toolName === "confirm_awake")
+    )
+}
+
 export const createWakeAgent = (config: WakeConfig, now: Date) =>
     new ToolLoopAgent({
-        //  Low effort: on a call, default reasoning adds over a second of silence before each reply.
         model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(
             config.llmModel,
-            { reasoning: { effort: "low" } }
+            { reasoning: { effort: config.reasoning } }
         ),
         instructions: buildInstructions(config, now),
         tools: wakeTools(config, now),
-        stopWhen: [isStepCount(5), hasToolCall("end_call")]
+        stopWhen: [isStepCount(5), hasToolCall("end_call"), recordedAfterSpeaking]
     })

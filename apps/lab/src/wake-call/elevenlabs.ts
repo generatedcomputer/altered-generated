@@ -53,6 +53,8 @@ const agentBody = (config: WakeConfig, llmUrl: string, secretId: string) => ({
                     model_id: config.llmModel,
                     api_key: { secret_id: secretId }
                 },
+                //  The default is 4 seconds, after which ElevenLabs drops the turn and asks again.
+                cascade_timeout_seconds: 15,
                 built_in_tools: {
                     end_call: {
                         type: "system",

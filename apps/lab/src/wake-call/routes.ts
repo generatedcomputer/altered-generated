@@ -36,9 +36,11 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
         return c.json({ error: "expected a chat completions request" }, 400)
     }
 
+    const startedAt = Date.now()
     const config = await readConfig()
+    const configMs = Date.now() - startedAt
     const messages = toModelMessages(parsed.data.messages)
-    log("wake-call.turn", { messages: messages.length, model: config.llmModel })
+    log("wake-call.turn", { messages: messages.length, model: config.llmModel, configMs })
 
     const result = await createWakeAgent(config, new Date()).stream({
         messages,
@@ -48,7 +50,8 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
     return new Response(
         toChatCompletionStream(result.stream, {
             model: config.llmModel,
-            forwardedTools: ["end_call"]
+            forwardedTools: ["end_call"],
+            startedAt
         }),
         { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } }
     )
