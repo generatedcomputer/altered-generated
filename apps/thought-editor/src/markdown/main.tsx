@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client"
 import { StoreProvider } from "../data/store.tsx"
 import { seedOnce } from "../data/writes.ts"
 import { log } from "../observability/log.ts"
-import { ThoughtsList } from "./list/thoughts-list.tsx"
+import { Editor } from "./page/editor.tsx"
 
 const root = document.getElementById("root")
 if (!root) throw new Error("markdown.html is missing #root.")
@@ -23,7 +23,7 @@ seedOnce()
         createRoot(root).render(
             <StrictMode>
                 <StoreProvider>
-                    <ThoughtsList />
+                    <Editor />
                 </StoreProvider>
             </StrictMode>
         )

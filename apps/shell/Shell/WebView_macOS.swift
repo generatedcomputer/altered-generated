@@ -21,9 +21,32 @@
         }
     }
 
+    /// What the page may ask the Mac app to do: `webkit.messageHandlers.shell.postMessage("hide")`,
+    /// sent on Escape. Only the editor's own main page is heard, and only for the messages named here.
+    final class Bridge: NSObject, WKScriptMessageHandler {
+        static let name = "shell"
+        private let config: ShellConfig
+
+        init(config: ShellConfig) { self.config = config }
+
+        func userContentController(
+            _ controller: WKUserContentController, didReceive message: WKScriptMessage
+        ) {
+            guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
+                config.route(url) == .inApp
+            else { return log.error("bridge message refused: not from the editor") }
+            switch message.body as? String {
+            case "hide": Summon.hide()
+            default: log.error("bridge message refused: unknown")
+            }
+        }
+    }
+
     extension WebController {
-        /// App-bound domains gate the service worker on iOS only, so the Mac needs nothing extra.
-        static func configurePlatform(_ configuration: WKWebViewConfiguration, for config: ShellConfig) {}
+        /// App-bound domains gate the service worker on iOS only, so the Mac needs only the bridge.
+        static func configurePlatform(_ configuration: WKWebViewConfiguration, for config: ShellConfig) {
+            configuration.userContentController.add(Bridge(config: config), name: Bridge.name)
+        }
 
         /// Transparent until the page paints. An opaque WKWebView fills its frame with the system
         /// colour (white, or #1D1D1D in dark mode) for the first frames of a launch, which showed

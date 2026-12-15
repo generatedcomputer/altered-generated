@@ -73,6 +73,9 @@ Preview the icon without building, with the tool inside Xcode:
 - **Option-Space (Mac):** shows the editor from any app, ready for keys; again hides it and gives the keyboard back.
   Works while the app is running, including with its window closed. No permission needed. A refusal is logged under
   the `summon` category.
+- **Escape (Mac):** the markdown editor hides the app when nothing is open, as a second Option-Space does. This is the
+  one bridge message: `webkit.messageHandlers.shell.postMessage("hide")`, heard only from the editor's own page
+  (`Bridge` in `WebView_macOS.swift`). New messages are validated and listed here.
 - **Start page:** the Mac opens `/markdown` (D384); the iPhone opens the classic editor.
 - **Mac:** no title bar; a 28pt #101010 strip holds the stoplights and drags the window. No
   window tabs. Closing the window keeps the app running, and the Dock reopens the same page
@@ -121,9 +124,6 @@ character takes one slot, so emoji and other wide characters overlap their neigh
 
 Each comes as its own change when it earns it (D175).
 
-- **JavaScript bridge:** a `WKScriptMessageHandler` registered in
-  `WebController.configuration(for:)`. Today there are no message handlers, so the page cannot
-  call native code. When one arrives, every handler validates its input and is listed here.
 - **Haptics:** a bridge message handled in `WebView_iOS.swift` (`UIImpactFeedbackGenerator`).
 - **Push notifications:** an app delegate on iOS, the Push capability, and a server to send them.
 - **Bundled web build:** the editor's `dist` copied into the app and served through a
