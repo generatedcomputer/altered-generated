@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
 import { publicUrl, requireEnv } from "./env.ts"
 import { describeError } from "./log.ts"
 import {
+    agentId,
     cancel,
     listScheduled,
     placeCall,
@@ -26,6 +28,7 @@ import {
     writeResources
 } from "./wake-call/store.ts"
 import { dailyCronUtc, formatLocal, parseWhen } from "./wake-call/time.ts"
+import { syncTranscripts } from "./wake-call/transcripts.ts"
 import { routeIncomingCalls } from "./wake-call/twilio.ts"
 
 const USAGE = `pnpm lab <command>
@@ -50,9 +53,15 @@ const USAGE = `pnpm lab <command>
   (call now, at, and daily take --koa for the open assistant, --once for no ringing
    again, --redial to ring again in koa mode)
 
+  transcripts [folder]        save new phone calls to the knowledge base checkout
   ask <question>              search the knowledge base the way a call does
   knowledge                   refresh and print what the caller knows about the work
   log                         recent wake confirmations`
+
+/** The private knowledge base, checked out beside this repository. */
+const KNOWLEDGE_CALLS = fileURLToPath(
+    new URL("../../../../altered-knowledge-base/sources/calls", import.meta.url)
+)
 
 const llmUrl = (): string => `${publicUrl()}/wake-call/llm`
 
@@ -201,6 +210,10 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
     "call cancel": async ([id]) => {
         if (id === undefined) throw new Error("Usage: call cancel <id>")
         return `Cancelled the ${await cancel(id)} call ${id}.`
+    },
+    transcripts: async ([folder = KNOWLEDGE_CALLS]) => {
+        const saved = await syncTranscripts(await agentId(), folder, await readConfig())
+        return saved.length === 0 ? "No new calls." : `Saved:\n${saved.join("\n")}`
     },
     knowledge: async () => {
         const text = await loadKnowledge(await readConfig())

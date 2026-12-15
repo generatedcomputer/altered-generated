@@ -36,6 +36,9 @@ QStash (once or daily) -> POST /wake-call/dial -> Twilio -> your phone
   knowledge base held in memory, and returns at once. The turn stays open and the answer is spoken as
   soon as it lands, with a short update every 15 seconds. If he talks meanwhile, a newer turn takes over.
 
+- **Transcripts:** ElevenLabs keeps every call. `pnpm lab transcripts` copies new ones into the private
+  knowledge base checkout beside this repository, which needs only `apps/lab/.env.local`. The voice
+  agent itself can read the knowledge base but never write to it.
 - Before dialing, the server reads the private knowledge base (summary cached by commit), then plans
   a fresh opener and angles, so no two calls match and nothing slow happens on the line. If either
   step fails the call still goes out.
@@ -53,6 +56,7 @@ pnpm lab call at "in 5m"               ring once, through the scheduler
 pnpm lab call at 2026-12-16T04:00      local time, or ISO with an offset
 pnpm lab call daily 04:00              ring every day
 pnpm lab call list | cancel <id>       see or cancel what is scheduled
+pnpm lab transcripts                   save new calls to the knowledge base (sources/calls)
 pnpm lab ask <question>                search the knowledge base the way a call does
 pnpm lab knowledge                     what the caller knows about the work today
 pnpm lab log                           recent wake confirmations

@@ -1393,7 +1393,7 @@ const nodes = defineNodes([
         parent: "lab-wake-call",
         title: "Conversation loop",
         description:
-            "The custom LLM endpoint ElevenLabs calls each turn: a bearer-checked OpenAI-compatible route that runs a ToolLoopAgent (Sonnet 5 without thinking, through OpenRouter; configurable) with the caller persona, and streams speech-ready text back. Before dialing, a summary of the private knowledge base (cached by commit) and a fresh brief give each call its own opener and angles. Two modes share it: the morning call, and Koa, an open assistant. Tools: confirm he is up, search the knowledge base in the background and speak the answer as soon as it lands, schedule a call for a time he names, and end the call. Both talk in plain, everyday words. It only talks on calls this server placed or answered.",
+            "The custom LLM endpoint ElevenLabs calls each turn: a bearer-checked OpenAI-compatible route that runs a ToolLoopAgent (Sonnet 5 without thinking, through OpenRouter; configurable) with the caller persona, and streams speech-ready text back. Before dialing, a summary of the private knowledge base (cached by commit) and a fresh brief give each call its own opener and angles. Two modes share it: the morning call, and Koa, an open assistant. Tools: confirm he is up, search the knowledge base in the background and speak the answer as soon as it lands, schedule a call for a time he names, and end the call. Both talk in plain, everyday words. It only talks on calls this server placed or answered. A CLI command copies finished calls, word for word, into the private knowledge base; the voice agent itself cannot write there.",
         sources: [
             "apps/lab/src/wake-call/agent.ts",
             "apps/lab/src/wake-call/session.ts",
@@ -1404,6 +1404,8 @@ const nodes = defineNodes([
             "apps/lab/src/wake-call/knowledge.ts",
             "apps/lab/src/wake-call/knowledge.test.ts",
             "apps/lab/src/wake-call/persona.ts",
+            "apps/lab/src/wake-call/transcripts.ts",
+            "apps/lab/src/wake-call/transcripts.test.ts",
             "apps/lab/src/wake-call/openai-compat.ts",
             "apps/lab/src/wake-call/turn.ts",
             "apps/lab/src/wake-call/turn.test.ts",

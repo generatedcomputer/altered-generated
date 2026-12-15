@@ -2,7 +2,7 @@ import { Client } from "@upstash/qstash"
 import { publicUrl, requireEnv } from "../env.ts"
 import { log } from "../log.ts"
 import { answerBrief, comebackBrief, prepareBrief } from "./brief.ts"
-import { readTranscript, registerCall } from "./elevenlabs.ts"
+import { listConversations, readConversation, registerCall } from "./elevenlabs.ts"
 import {
     afterCall,
     type CallRequest,
@@ -58,7 +58,7 @@ const ring = async (
 export const placeCall = async (request: CallRequest): Promise<string> =>
     ring(request, await prepareBrief(await readConfig(), request))
 
-const agentId = async (): Promise<string> => {
+export const agentId = async (): Promise<string> => {
     const resources = await readResources()
     if (resources.agentId === undefined)
         throw new Error("No ElevenLabs agent yet. Run: pnpm lab agent sync")
@@ -66,8 +66,12 @@ const agentId = async (): Promise<string> => {
 }
 
 /** Rings him to carry on an earlier conversation, with everything said on it still in mind. */
-export const resumeCall = async (opener: string, conversationId?: string): Promise<string> => {
-    const { id, lines } = await readTranscript(await agentId(), conversationId)
+export const resumeCall = async (opener: string): Promise<string> => {
+    const last = (await listConversations(await agentId())).find(
+        past => past.status === "done" && past.seconds > 30
+    )
+    if (last === undefined) throw new Error("No past conversation to resume")
+    const { id, lines } = await readConversation(last.id)
     log("wake-call.resuming", { conversationId: id, lines: lines.length })
     return ring(
         {
@@ -76,7 +80,7 @@ export const resumeCall = async (opener: string, conversationId?: string): Promi
             attempt: 1
         },
         { ...(await answerBrief()), opener },
-        lines
+        lines.map(({ role, content }) => ({ role, content }))
     )
 }
 
@@ -90,7 +94,8 @@ export const connectCall = async (callSid: string): Promise<string> => {
         to: requireEnv("OPERATOR_PHONE_NUMBER"),
         direction: "outbound",
         firstMessage: session.brief.opener,
-        sessionId: session.id
+        sessionId: session.id,
+        mode: session.request.mode
     })
 }
 
@@ -106,7 +111,8 @@ export const answerCall = async (callSid: string): Promise<string> => {
         to: requireEnv("TWILIO_PHONE_NUMBER"),
         direction: "inbound",
         firstMessage: brief.opener,
-        sessionId
+        sessionId,
+        mode: request.mode
     })
 }
 
