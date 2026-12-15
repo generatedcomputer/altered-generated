@@ -20,6 +20,8 @@ const DAY = 24 * 60 * 60 * 1000
  */
 const callTools = (config: WakeConfig, now: Date, session: CallSession) => {
     let searching = false
+    //  Without a phone behind it, a conversation must not book calls or log a morning.
+    const isRehearsal = session.callSid === null
     return {
         look_up: tool({
             description:
@@ -67,7 +69,7 @@ const callTools = (config: WakeConfig, now: Date, session: CallSession) => {
             }),
             execute: async ({ plan }) => {
                 await setPlan(session.id, plan)
-                await recordWake(plan)
+                if (!isRehearsal) await recordWake(plan)
                 return "Recorded."
             }
         }),
@@ -89,7 +91,7 @@ const callTools = (config: WakeConfig, now: Date, session: CallSession) => {
                     return `That time is in the past. It is ${formatLocal(now, config.timeZone)}.`
                 if (delta > DAY)
                     return "That is more than a day away. Pick a time within the next day."
-                await scheduleCallback(when, { reason, mode, attempt: 1 })
+                if (!isRehearsal) await scheduleCallback(when, { reason, mode, attempt: 1 })
                 await setDone(session.id)
                 return `Scheduled for ${formatLocal(when, config.timeZone)}.`
             }
@@ -133,14 +135,14 @@ export const createCallAgent = (
     config: WakeConfig,
     now: Date,
     session: CallSession,
-    { silent }: { silent: boolean }
+    { silent, recent }: { silent: boolean; recent: string }
 ) =>
     new ToolLoopAgent({
         model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(
             config.llmModel,
             { reasoning: { effort: config.reasoning } }
         ),
-        instructions: buildInstructions(config, now, session),
+        instructions: buildInstructions(config, now, session, recent),
         tools: callTools(config, now, session),
         activeTools:
             session.request.mode === "morning" && session.plan === null

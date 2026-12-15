@@ -52,14 +52,23 @@ export const hangUp = async (callSid: string): Promise<void> => {
     await twilio(`Calls/${encodeURIComponent(callSid)}.json`, { Status: "completed" })
 }
 
-/** Sends incoming calls on our number to `url`. Outgoing calls and texts are not affected. */
-export const routeIncomingCalls = async (phoneNumber: string, url: string): Promise<void> => {
+/** Sends incoming calls, and the report that one ended, to us. Texts are not affected. */
+export const routeIncomingCalls = async (
+    phoneNumber: string,
+    url: string,
+    endedUrl: string
+): Promise<void> => {
     const { incoming_phone_numbers: numbers } = (await twilio(
         `IncomingPhoneNumbers.json?PhoneNumber=${encodeURIComponent(phoneNumber)}`
     )) as { incoming_phone_numbers: { sid: string }[] }
     const [number] = numbers
     if (number === undefined) throw new Error("This Twilio account does not own that number")
-    await twilio(`IncomingPhoneNumbers/${number.sid}.json`, { VoiceUrl: url, VoiceMethod: "POST" })
+    await twilio(`IncomingPhoneNumbers/${number.sid}.json`, {
+        VoiceUrl: url,
+        VoiceMethod: "POST",
+        StatusCallback: endedUrl,
+        StatusCallbackMethod: "POST"
+    })
 }
 
 /** Twilio signs the exact URL followed by every form field, sorted by name. */

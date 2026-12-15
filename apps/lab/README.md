@@ -36,6 +36,11 @@ QStash (once or daily) -> POST /wake-call/dial -> Twilio -> your phone
   knowledge base held in memory, and returns at once. The turn stays open and the answer is spoken as
   soon as it lands, with a short update every 15 seconds. If he talks meanwhile, a newer turn takes over.
 
+- **Memory between calls:** the server keeps each call word for word as it happens, and summarizes it the
+  moment it ends (Sonnet 5.5). Every turn of a later call reads the summaries of the last ten calls within
+  seven days, in one request. If he calls back before the summary is ready, the words themselves are used, so
+  it never starts without the last call. The newest call beats the notes, until the call is copied into
+  the knowledge base. `pnpm lab memory` shows what the next call will remember.
 - **Transcripts:** ElevenLabs keeps every call. `pnpm lab transcripts` copies new ones into the private
   knowledge base checkout beside this repository, which needs only `apps/lab/.env.local`. The voice
   agent itself can read the knowledge base but never write to it.
@@ -56,6 +61,7 @@ pnpm lab call at "in 5m"               ring once, through the scheduler
 pnpm lab call at 2026-12-16T04:00      local time, or ISO with an offset
 pnpm lab call daily 04:00              ring every day
 pnpm lab call list | cancel <id>       see or cancel what is scheduled
+pnpm lab memory                        what the next call remembers of the last ones
 pnpm lab transcripts                   save new calls to the knowledge base (sources/calls)
 pnpm lab ask <question>                search the knowledge base the way a call does
 pnpm lab knowledge                     what the caller knows about the work today
@@ -66,7 +72,8 @@ pnpm lab:rehearse                      a spoken test with no phone, saved as a W
 pnpm lab config show
 pnpm lab config set llmModel <openrouter id>      then: config set reasoning none|minimal|low|medium
 pnpm lab config set maxAttempts 15                how often a morning call rings
-pnpm lab config set voiceId <id>                  ids from: pnpm lab voices
+pnpm lab config set voiceId <id>                  the morning voice; ids from: pnpm lab voices
+pnpm lab config set koaVoiceId <id>               the Koa voice
 pnpm lab config set persona "<text>"               and koaPersona
 pnpm lab config reset persona                     back to the default in persona.ts
 pnpm lab config context context.local.md

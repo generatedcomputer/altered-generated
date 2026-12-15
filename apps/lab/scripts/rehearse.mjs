@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs"
 import { prepareBrief } from "../src/wake-call/brief.ts"
+import { forget } from "../src/wake-call/memory.ts"
 import { createSession } from "../src/wake-call/session.ts"
 import { readConfig } from "../src/wake-call/store.ts"
 
@@ -38,7 +39,8 @@ const lines = koa
           "Nope, that's it. Hang up, I'm going to work."
       ]
 const request = { mode: koa ? "koa" : "morning", reason: "a rehearsal", attempt: 1, redial: false }
-const brief = await prepareBrief(await readConfig(), request)
+const config = await readConfig()
+const brief = await prepareBrief(config, request)
 const session = await createSession(request, brief)
 const speech = []
 for (const text of lines) {
@@ -81,7 +83,10 @@ const send = o => ws.readyState === 1 && ws.send(JSON.stringify(o))
 ws.onopen = () => {
     send({
         type: "conversation_initiation_client_data",
-        conversation_config_override: { agent: { first_message: brief.opener } },
+        conversation_config_override: {
+            agent: { first_message: brief.opener },
+            tts: { voice_id: koa ? config.koaVoiceId : config.voiceId }
+        },
         custom_llm_extra_body: { session }
     })
     let sent = 0
@@ -133,7 +138,9 @@ ws.onmessage = e => {
         print(id)
     } else print("  ", m.type, JSON.stringify(m).slice(0, 220))
 }
-const finish = () => {
+const finish = async () => {
+    //  Made-up talk must not turn up as a memory on a real call.
+    await forget(session)
     const end = (Math.max(...tracks.map(([a, b]) => (a * RATE) / 1000 + b.length)) + RATE) | 0,
         mix = new Int16Array(end)
     for (const [a, b] of tracks) {

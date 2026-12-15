@@ -87,10 +87,13 @@ const agentBody = (config: WakeConfig, llmUrl: string, secretId: string) => ({
         },
         conversation: { max_duration_seconds: config.maxMinutes * 60 }
     },
-    //  Each call brings its own opening line and session id.
+    //  Each call brings its own opening line, voice, and session id.
     platform_settings: {
         overrides: {
-            conversation_config_override: { agent: { first_message: true } },
+            conversation_config_override: {
+                agent: { first_message: true },
+                tts: { voice_id: true }
+            },
             custom_llm_extra_body: true
         }
     }
@@ -122,6 +125,7 @@ export const registerCall = (input: {
     to: string
     direction: "inbound" | "outbound"
     firstMessage: string
+    voiceId: string
     sessionId: string
     mode: string
 }): Promise<string> =>
@@ -131,7 +135,10 @@ export const registerCall = (input: {
         to_number: input.to,
         direction: input.direction,
         conversation_initiation_client_data: {
-            conversation_config_override: { agent: { first_message: input.firstMessage } },
+            conversation_config_override: {
+                agent: { first_message: input.firstMessage },
+                tts: { voice_id: input.voiceId }
+            },
             //  Comes back with every turn as `elevenlabs_extra_body`.
             custom_llm_extra_body: { session: input.sessionId, mode: input.mode }
         }
@@ -148,6 +155,8 @@ export type Conversation = {
     phone: boolean
     /** Null on calls made before the mode was recorded. */
     mode: string | null
+    /** Our own id for the call. */
+    session: string | null
     lines: { role: "user" | "assistant"; content: string; at: number }[]
 }
 
@@ -179,6 +188,7 @@ export const listConversations = async (agentId: string): Promise<Conversation[]
                 inbound: item.direction === "inbound",
                 phone: false,
                 mode: null,
+                session: null,
                 lines: []
             }))
         )
@@ -196,7 +206,7 @@ export const readConversation = async (id: string): Promise<Conversation> => {
             phone_call?: { direction?: string } | null
         }
         conversation_initiation_client_data?: {
-            custom_llm_extra_body?: { mode?: string } | null
+            custom_llm_extra_body?: { mode?: string; session?: string } | null
         } | null
         transcript: { role: string; message: string | null; time_in_call_secs: number }[]
     }>("GET", `/v1/convai/conversations/${encodeURIComponent(id)}`)
@@ -209,6 +219,7 @@ export const readConversation = async (id: string): Promise<Conversation> => {
         inbound: metadata.phone_call?.direction === "inbound",
         phone: metadata.phone_call != null,
         mode: body.conversation_initiation_client_data?.custom_llm_extra_body?.mode ?? null,
+        session: body.conversation_initiation_client_data?.custom_llm_extra_body?.session ?? null,
         lines: body.transcript.flatMap(({ role, message, time_in_call_secs: at }) => {
             const content = (message ?? "").trim()
             if (content === "" || content === "...") return []

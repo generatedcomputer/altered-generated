@@ -1,6 +1,7 @@
 import { access, mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { type Conversation, listConversations, readConversation } from "./elevenlabs.ts"
+import { markSaved } from "./memory.ts"
 import type { WakeConfig } from "./store.ts"
 
 /**
@@ -63,6 +64,7 @@ export const syncTranscripts = async (
         //  Rehearsals have no phone, and a call he never spoke on says nothing.
         if (!conversation.phone || !conversation.lines.some(line => line.role === "user")) continue
         await writeFile(path, `${toMarkdown(conversation, config.timeZone)}\n`)
+        if (conversation.session !== null) await markSaved(conversation.session)
         saved.push(path)
     }
     return saved.sort()

@@ -5,6 +5,7 @@ import { z } from "zod"
 import { requireEnv } from "../env.ts"
 import { log } from "../log.ts"
 import { currentCommit, githubFetch } from "./knowledge.ts"
+import { unsavedCalls } from "./memory.ts"
 import type { WakeConfig } from "./store.ts"
 
 /**
@@ -77,7 +78,8 @@ const RESEARCH_TIMEOUT_MS = 60_000
 
 export const research = async (config: WakeConfig, question: string): Promise<string> => {
     const startedAt = Date.now()
-    const files = await loadCorpus()
+    const [saved, recent] = await Promise.all([loadCorpus(), unsavedCalls(config.timeZone)])
+    const files = [...saved, ...recent]
     const loadMs = Date.now() - startedAt
     const agent = new ToolLoopAgent({
         model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(

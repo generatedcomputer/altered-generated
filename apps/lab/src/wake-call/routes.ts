@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto"
 import { Receiver } from "@upstash/qstash"
 import { waitUntil } from "@vercel/functions"
+import type { TextStreamPart, ToolSet } from "ai"
 import { Hono } from "hono"
 import { z } from "zod"
 import { publicUrl, requireEnv } from "../env.ts"
@@ -20,6 +21,7 @@ import {
     placeCall
 } from "./calls.ts"
 import { loadKnowledge } from "./knowledge.ts"
+import { catchUp, describeMemories, hear, recall, replied } from "./memory.ts"
 import { chatRequestSchema, toChatCompletionStream, toModelMessages } from "./openai-compat.ts"
 import { describeFresh } from "./persona.ts"
 import { beginTurn, parseCallRequest, readSession, setGoodbye, writeLookup } from "./session.ts"
@@ -54,9 +56,10 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
 
     const startedAt = Date.now()
     const sessionId = parsed.data.elevenlabs_extra_body?.session
-    const [config, session] = await Promise.all([
+    const [config, session, memories] = await Promise.all([
         readConfig(),
-        sessionId === undefined ? null : readSession(sessionId)
+        sessionId === undefined ? null : readSession(sessionId),
+        recall(sessionId)
     ])
     if (session === null) {
         //  Someone reached the voice agent without us dialing. Say nothing about him, and hang up.
@@ -64,13 +67,24 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
         return c.json({ error: "unknown call" }, 403)
     }
     const turn = await beginTurn(session.id)
-    const messages = [...session.earlier, ...toModelMessages(parsed.data.messages)]
+    const spoken = toModelMessages(parsed.data.messages)
+    const messages = [...session.earlier, ...spoken]
+    const call = { id: session.id, at: session.startedAt, mode: session.request.mode }
+    waitUntil(
+        hear(
+            call,
+            turn,
+            spoken.filter(line => !isSilence(line.content))
+        ).catch(logMemoryFailure)
+    )
     const silent = isSilence(messages.at(-1)?.content)
     log("wake-call.turn", {
         mode: session.request.mode,
         turn,
         silent,
         messages: messages.length,
+        recentCalls: memories.length,
+        unsummarized: memories.filter(memory => memory.summary === null).length,
         model: config.llmModel,
         setupMs: Date.now() - startedAt
     })
@@ -83,7 +97,10 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
         signal,
         stream: async (current, prompt) =>
             (
-                await createCallAgent(config, new Date(), current, { silent }).stream({
+                await createCallAgent(config, new Date(), current, {
+                    silent,
+                    recent: describeMemories(memories, config.timeZone)
+                }).stream({
                     messages: prompt,
                     abortSignal: signal
                 })
@@ -95,7 +112,7 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
     })
 
     return new Response(
-        toChatCompletionStream(parts, {
+        toChatCompletionStream(keepReply(parts, session.id, turn), {
             model: config.llmModel,
             forwardedTools: ["end_call"],
             startedAt,
@@ -106,6 +123,23 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
         { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } }
     )
 })
+
+const logMemoryFailure = (error: unknown): void =>
+    log("wake-call.hear-failed", { error: describeError(error) })
+
+/** Passes a turn through and remembers what was said in it. */
+async function* keepReply<TOOLS extends ToolSet>(
+    parts: AsyncIterable<TextStreamPart<TOOLS>>,
+    id: string,
+    turn: number
+): AsyncGenerator<TextStreamPart<TOOLS>> {
+    let said = ""
+    for await (const part of parts) {
+        if (part.type === "text-delta") said += part.text
+        yield part
+    }
+    if (said.trim() !== "") waitUntil(replied(id, turn, said.trim()).catch(logMemoryFailure))
+}
 
 /** ElevenLabs sends "..." as his turn when he has said nothing for the turn timeout. */
 const isSilence = (content: unknown): boolean =>
@@ -191,7 +225,8 @@ onTwilio(machinePath, async form => {
 
 onTwilio(endedPath, async form => {
     const { CallSid, CallStatus } = callReport.extend({ CallStatus: z.string() }).parse(form)
-    await endCall(CallSid, CallStatus)
+    const remember = await endCall(CallSid, CallStatus)
+    waitUntil(remember())
     return null
 })
 
@@ -206,8 +241,13 @@ onTwilio(incomingPath, async form => {
     log("wake-call.incoming", { known, verified: form.StirVerstat ?? null })
     if (!known)
         return '<?xml version="1.0" encoding="UTF-8"?><Response><Reject reason="busy"/></Response>'
-    const twiml = await answerCall(callReport.parse(form).CallSid)
-    //  This call uses the last summary of his work; refresh it for the next one.
-    waitUntil(readConfig().then(loadKnowledge))
+    const { twiml, sessionId } = await answerCall(callReport.parse(form).CallSid)
+    //  Nothing holds up the answer: this call uses the last digest of his work, and reads the last
+    //  call word for word if its summary is not ready yet. Both are brought up to date meanwhile.
+    waitUntil(
+        readConfig().then(config =>
+            Promise.all([loadKnowledge(config), catchUp(config, sessionId)])
+        )
+    )
     return twiml
 })

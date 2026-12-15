@@ -29,6 +29,7 @@ const base: CallSession = {
     done: false,
     lookups: [],
     earlier: [],
+    machine: false,
     turn: 1
 }
 
