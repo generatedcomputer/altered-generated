@@ -44,6 +44,9 @@ const exists = (path: string): Promise<boolean> =>
         () => false
     )
 
+/** Shorter than this is a carrier's voicemail line or a hang-up, not a conversation. */
+const MIN_SECONDS = 15
+
 /** Saves every real call not saved yet and returns the new files. Safe to run any time. */
 export const syncTranscripts = async (
     agentId: string,
@@ -53,8 +56,7 @@ export const syncTranscripts = async (
     await mkdir(folder, { recursive: true })
     const saved: string[] = []
     for (const listed of await listConversations(agentId)) {
-        //  Still running, or never answered.
-        if (listed.status !== "done") continue
+        if (listed.status !== "done" || listed.seconds < MIN_SECONDS) continue
         const path = join(folder, fileName(listed, config.timeZone))
         if (await exists(path)) continue
         const conversation = await readConversation(listed.id)
