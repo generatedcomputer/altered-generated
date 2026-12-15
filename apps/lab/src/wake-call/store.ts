@@ -90,6 +90,7 @@ export const writeConfig = async (config: WakeConfig): Promise<void> => {
 
 /** The plan for one call, made just before it is dialed. */
 export const briefSchema = z.object({
+    mode: z.enum(["morning", "koa"]).optional(),
     at: z.string(),
     opener: z.string().min(1),
     mood: z.string(),
