@@ -50,8 +50,6 @@ export const toChatCompletionStream = <TOOLS extends ToolSet>(
         forwardedTools: readonly string[]
         startedAt?: number
         onForward?: (input: Record<string, unknown>) => Promise<unknown>
-        /** Runs once the turn has been written out, if it said anything. */
-        onSpoken?: () => Promise<unknown>
     }
 ): ReadableStream<Uint8Array> => {
     const id = `chatcmpl-${crypto.randomUUID()}`
@@ -120,7 +118,6 @@ export const toChatCompletionStream = <TOOLS extends ToolSet>(
                 //  Mid-stream there is no status code left to set; end the turn cleanly and log it.
                 log("wake-call.turn-failed", { error: describeError(error) })
             }
-            if (firstWordsMs !== null) await input.onSpoken?.()
             log("wake-call.turn-done", {
                 firstWordsMs,
                 totalMs: Date.now() - startedAt,

@@ -88,7 +88,7 @@ export const research = async (config: WakeConfig, question: string): Promise<st
 
 Be quick: two or three rounds at most, several searches at once with different wording, then answer. Files under sources/chats hold his own words; decisions.md holds what was settled; newer dates win.
 
-Answer in under 180 words of plain notes for someone who will say them aloud: the direct answer first, then the few specifics that make it land (what happened, when, his own phrasing where it is strong). Use only what you found. If the files do not answer it, say so and give the closest thing you did find. No markdown, file names, or decision numbers.
+Answer in under 180 words of plain notes for someone who will say them aloud: the direct answer first, then the few specifics that make it land (what happened, and when). Use everyday words, the way you would tell a friend, and explain anything technical by what it does. Quote him only if he asked for quotes, and then word for word. Use only what you found. If the files do not answer it, say so and give the closest thing you did find. No markdown, file names, or decision numbers.
 
 Files:
 ${files.map(file => file.path).join("\n")}`,

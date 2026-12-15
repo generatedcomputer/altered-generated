@@ -2,13 +2,7 @@ import { readFile } from "node:fs/promises"
 import { publicUrl, requireEnv } from "./env.ts"
 import { describeError } from "./log.ts"
 import { cancel, listScheduled, placeCall, scheduleDaily, scheduleOnce } from "./wake-call/calls.ts"
-import {
-    createAgent,
-    createSecret,
-    importTwilioNumber,
-    listVoices,
-    updateAgent
-} from "./wake-call/elevenlabs.ts"
+import { createAgent, createSecret, listVoices, updateAgent } from "./wake-call/elevenlabs.ts"
 import { loadKnowledge } from "./wake-call/knowledge.ts"
 import { research } from "./wake-call/research.ts"
 import { type CallRequest, stopRedials } from "./wake-call/session.ts"
@@ -32,12 +26,12 @@ const USAGE = `pnpm lab <command>
   config show                 print the wake-call config (context shown by length only)
   config init                 write the default config (refuses to overwrite)
   config set <key> <value>    change one key; agent keys are synced to ElevenLabs
+  config reset <key>          put one key back to its default
   config context <file>       upload private context from a local file
 
   voices                      list the ElevenLabs voices on the account
   agent sync                  create or update the ElevenLabs agent (and its LLM secret)
-  phone import                hand the Twilio number to ElevenLabs
-  phone answer                send incoming calls to us, for ring-back (run after phone import)
+  phone answer                have Koa answer the number when you ring it
 
   call now [note]             ring now; the note steers this one call
   call at <when>              ring once: 2026-12-14T04:00 (local), ISO with offset, or "in 2h"
@@ -94,6 +88,24 @@ const readRequest = (
     }
 }
 
+const setKey = async (
+    key: string | undefined,
+    value: string | number | undefined,
+    usage: string
+): Promise<string> => {
+    const keys = Object.keys(configSchema.shape).filter(name => name !== "context")
+    if (key === undefined || !keys.includes(key))
+        throw new Error(`Usage: ${usage}. Keys: ${keys.join(", ")}`)
+    const config = configSchema.parse({ ...(await readConfig()), [key]: value })
+    await writeConfig(config)
+    const synced =
+        (AGENT_KEYS as readonly string[]).includes(key) &&
+        (await readResources()).agentId !== undefined
+            ? ` ${await syncAgent(config)}`
+            : ""
+    return `Set ${key}.${synced}`
+}
+
 const commands: Record<string, (args: string[]) => Promise<string>> = {
     "config show": async () => {
         const { context, ...rest } = await readConfig()
@@ -105,22 +117,10 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
         await writeConfig(DEFAULT_CONFIG)
         return "Wrote the default config."
     },
-    "config set": async ([key, ...words]) => {
-        const keys = Object.keys(configSchema.shape)
-        if (key === undefined || !keys.includes(key) || key === "context") {
-            throw new Error(
-                `Usage: config set <key> <value>. Keys: ${keys.filter(k => k !== "context").join(", ")}`
-            )
-        }
-        const config = configSchema.parse({ ...(await readConfig()), [key]: words.join(" ") })
-        await writeConfig(config)
-        const agentKey = (AGENT_KEYS as readonly string[]).includes(key)
-        const synced =
-            agentKey && (await readResources()).agentId !== undefined
-                ? ` ${await syncAgent(config)}`
-                : ""
-        return `Set ${key}.${synced}`
-    },
+    "config set": async ([key, ...words]) =>
+        setKey(key, words.join(" "), "config set <key> <value>"),
+    "config reset": async ([key]) =>
+        setKey(key, DEFAULT_CONFIG[key as keyof WakeConfig], "config reset <key>"),
     "config context": async ([file]) => {
         if (file === undefined) throw new Error("Usage: config context <file>")
         const context = await readFile(file, "utf8")
@@ -137,35 +137,16 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
             .join("\n")
     },
     "agent sync": async () => syncAgent(await readConfig()),
-    "phone import": async () => {
-        const phoneNumber = requireEnv("TWILIO_PHONE_NUMBER")
-        const accountSid = requireEnv("TWILIO_ACCOUNT_SID")
-        if (!accountSid.startsWith("AC")) {
-            throw new Error(
-                "TWILIO_ACCOUNT_SID must be the Account SID (AC...), with the account's Auth Token. An API key (SK...) cannot import a number."
-            )
-        }
-        const { phone_number_id: phoneNumberId } = await importTwilioNumber({
-            label: "lab wake call",
-            phoneNumber,
-            accountSid,
-            authToken: requireEnv("TWILIO_AUTH_TOKEN")
-        })
-        await writeResources({ ...(await readResources()), phoneNumberId })
-        return `Imported ${phoneNumber} as ${phoneNumberId}.`
-    },
     "phone answer": async () => {
         await routeIncomingCalls(
             requireEnv("TWILIO_PHONE_NUMBER"),
             `${publicUrl()}/wake-call/incoming`
         )
-        return "Ring the number from your phone: it declines, then calls you straight back."
+        return "Ring the number from your phone and Koa answers."
     },
     "call now": async words => {
-        const { conversationId } = await placeCall(
-            readRequest(words, "he asked for a call right now").request
-        )
-        return `Ringing. Conversation ${conversationId ?? "(no id returned)"}.`
+        const callSid = await placeCall(readRequest(words, "he asked for a call right now").request)
+        return `Ringing. Twilio call ${callSid}.`
     },
     "call at": async words => {
         const { timeZone } = await readConfig()

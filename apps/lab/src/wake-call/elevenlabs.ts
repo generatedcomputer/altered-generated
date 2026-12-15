@@ -19,7 +19,7 @@ export class ElevenLabsError extends Error {
     }
 }
 
-const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+const send = async (method: string, path: string, body?: unknown): Promise<string> => {
     const response = await fetch(`${BASE}${path}`, {
         method,
         headers: {
@@ -30,6 +30,11 @@ const request = async <T>(method: string, path: string, body?: unknown): Promise
     })
     const text = await response.text()
     if (!response.ok) throw new ElevenLabsError(path, response.status, text)
+    return text
+}
+
+const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const text = await send(method, path, body)
     return (text === "" ? {} : JSON.parse(text)) as T
 }
 
@@ -65,13 +70,19 @@ const agentBody = (config: WakeConfig, llmUrl: string, secretId: string) => ({
                 }
             }
         },
-        tts: { voice_id: config.voiceId, model_id: config.ttsModel },
+        //  The telephone's own format. Twilio accepts nothing else.
+        asr: { user_input_audio_format: "ulaw_8000" },
+        tts: {
+            voice_id: config.voiceId,
+            model_id: config.ttsModel,
+            agent_output_audio_format: "ulaw_8000"
+        },
         //  Off: a speculative turn runs our tools before he has finished speaking.
-        //  Tight: answer quickly, and stop waiting on a trailing sentence after 3 seconds.
+        //  Eager: answer quickly. If he says nothing for 15 seconds, check in; after 90, hang up.
         turn: {
             speculative_turn: false,
             turn_eagerness: "eager",
-            turn_timeout: 3,
+            turn_timeout: 15,
             silence_end_call_timeout: 90
         },
         conversation: { max_duration_seconds: 1800 }
@@ -104,48 +115,26 @@ export const updateAgent = (
         agentBody(config, llmUrl, secretId)
     )
 
-/**
- * Hands a Twilio number to ElevenLabs. ElevenLabs then places calls from it with the given
- * credentials and streams the audio itself; nothing needs configuring on the Twilio side for
- * outbound calls.
- */
-export const importTwilioNumber = (input: {
-    label: string
-    phoneNumber: string
-    accountSid: string
-    authToken: string
-}) =>
-    request<{ phone_number_id: string }>("POST", "/v1/convai/phone-numbers", {
-        provider: "twilio",
-        label: input.label,
-        phone_number: input.phoneNumber,
-        sid: input.accountSid,
-        token: input.authToken,
-        //  Voice only: the number's texts stay with whoever owns them.
-        enable_sms: false
-    })
-
-export const startOutboundCall = (input: {
+/** Tells ElevenLabs about a call Twilio has on the line, and returns the TwiML that joins the two. */
+export const registerCall = (input: {
     agentId: string
-    phoneNumberId: string
+    from: string
     to: string
+    direction: "inbound" | "outbound"
     firstMessage: string
     sessionId: string
-}) =>
-    request<{ success: boolean; message: string; conversation_id?: string; callSid?: string }>(
-        "POST",
-        "/v1/convai/twilio/outbound-call",
-        {
-            agent_id: input.agentId,
-            agent_phone_number_id: input.phoneNumberId,
-            to_number: input.to,
-            conversation_initiation_client_data: {
-                conversation_config_override: { agent: { first_message: input.firstMessage } },
-                //  Comes back with every turn as `elevenlabs_extra_body`.
-                custom_llm_extra_body: { session: input.sessionId }
-            }
+}): Promise<string> =>
+    send("POST", "/v1/convai/twilio/register-call", {
+        agent_id: input.agentId,
+        from_number: input.from,
+        to_number: input.to,
+        direction: input.direction,
+        conversation_initiation_client_data: {
+            conversation_config_override: { agent: { first_message: input.firstMessage } },
+            //  Comes back with every turn as `elevenlabs_extra_body`.
+            custom_llm_extra_body: { session: input.sessionId }
         }
-    )
+    })
 
 export type Voice = {
     voice_id: string

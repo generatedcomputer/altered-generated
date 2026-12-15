@@ -43,11 +43,14 @@ export type CallSession = {
     /** True once the caller itself ended the call, or booked the next one. */
     done: boolean
     lookups: Lookup[]
+    /** How many turns the caller has taken. */
+    turn: number
 }
 
 const DAY_SECONDS = 24 * 60 * 60
 const LOOKUP = "lookup:"
 const key = (id: string) => `lab:wake-call:session:${id}`
+const callKey = (callSid: string) => `lab:wake-call:call:${callSid}`
 
 export const createSession = async (request: CallRequest, brief: WakeBrief): Promise<string> => {
     const id = crypto.randomUUID()
@@ -66,6 +69,7 @@ export const readSession = async (id: string): Promise<CallSession | null> => {
         callSid: typeof stored.callSid === "string" ? stored.callSid : null,
         plan: stored.plan === undefined ? null : String(stored.plan),
         done: stored.done !== undefined,
+        turn: Number(stored.turn ?? 0),
         lookups: Object.entries(stored)
             .filter(([field]) => field.startsWith(LOOKUP))
             .map(([field, value]) => ({
@@ -76,7 +80,25 @@ export const readSession = async (id: string): Promise<CallSession | null> => {
     }
 }
 
-export const setCallSid = (id: string, callSid: string) => redis().hset(key(id), { callSid })
+/** Ties a session to its Twilio call, which is all Twilio's reports name. */
+export const setCallSid = async (id: string, callSid: string): Promise<void> => {
+    await redis().hset(key(id), { callSid })
+    await redis().set(callKey(callSid), id, { ex: DAY_SECONDS })
+}
+
+export const readSessionByCall = async (callSid: string): Promise<CallSession | null> => {
+    const id = await redis().get<string>(callKey(callSid))
+    return id === null ? null : readSession(id)
+}
+
+/** Starts a turn and returns its number. Anything an older turn still meant to say is stale. */
+export const beginTurn = (id: string) => redis().hincrby(key(id), "turn", 1)
+
+/** True for the first to ask, so one finished call is never rung back twice. */
+export const claimRedial = async (id: string): Promise<boolean> =>
+    (await redis().hsetnx(key(id), "redialed", 1)) === 1
+export const releaseRedial = (id: string) => redis().hdel(key(id), "redialed")
+
 export const setPlan = (id: string, plan: string) => redis().hset(key(id), { plan })
 export const setDone = (id: string) => redis().hset(key(id), { done: 1 })
 export const writeLookup = (sessionId: string, { id, ...lookup }: Lookup) =>

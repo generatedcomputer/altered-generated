@@ -16,7 +16,7 @@ export const configSchema = z.object({
     /** OpenRouter model id that reads the knowledge base: the summary and questions asked on a call. */
     researchModel: z.string().min(1).default("anthropic/claude-haiku-5.5"),
     /** How many times a morning call rings before it gives up on him. */
-    maxAttempts: z.coerce.number().int().min(1).max(20).default(10),
+    maxAttempts: z.coerce.number().int().min(1).max(20).default(15),
     /** Who answers in Koa mode, the general assistant. */
     koaPersona: z.string().min(1).default(DEFAULT_KOA_PERSONA),
     /** IANA zone used to read and speak times. */
@@ -45,7 +45,7 @@ export const DEFAULT_CONFIG: WakeConfig = {
     reasoning: "none",
     briefModel: "anthropic/claude-sonnet-5.5",
     researchModel: "anthropic/claude-haiku-5.5",
-    maxAttempts: 10,
+    maxAttempts: 15,
     koaPersona: DEFAULT_KOA_PERSONA,
     timeZone: "America/Edmonton",
     persona: DEFAULT_PERSONA,
@@ -59,8 +59,7 @@ export const DEFAULT_CONFIG: WakeConfig = {
 /** The ElevenLabs resources this feature created, recorded by the CLI's setup commands. */
 const resourcesSchema = z.object({
     secretId: z.string().optional(),
-    agentId: z.string().optional(),
-    phoneNumberId: z.string().optional()
+    agentId: z.string().optional()
 })
 
 export type WakeResources = z.infer<typeof resourcesSchema>
@@ -92,6 +91,8 @@ export const briefSchema = z.object({
     opener: z.string().min(1),
     mood: z.string(),
     angles: z.array(z.string()),
+    /** Opening lines for ringing again, written ahead so a redial has nothing to wait for. */
+    comebacks: z.array(z.string()).default([]),
     /** Where his work stands, from the knowledge base. Empty when it could not be read. */
     knowledge: z.string().default("")
 })
@@ -162,10 +163,6 @@ export const claimDelivery = async (signature: string, messageId: string): Promi
     const first = await redis().set(KEYS.dialed(messageId), 1, { nx: true, ex: 60 * 60 * 24 })
     return first !== null
 }
-
-/** One ring back per half minute, however often the number is called. */
-export const claimIncoming = async (): Promise<boolean> =>
-    (await redis().set("lab:wake-call:incoming", 1, { nx: true, ex: 30 })) !== null
 
 export const releaseDelivery = async (messageId: string): Promise<void> => {
     await redis().del(KEYS.dialed(messageId))
