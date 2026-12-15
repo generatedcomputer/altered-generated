@@ -115,10 +115,17 @@ export const describeMemories = (memories: readonly Memory[], timeZone: string):
 }
 
 const SUMMARY_TIMEOUT_MS = 40_000
+const BRIEF_WORDS = 40
+
+export const isBrief = (lines: readonly Line[]): boolean =>
+    lines
+        .filter(line => line.role === "user")
+        .flatMap(line => line.content.split(/\s+/))
+        .filter(Boolean).length < BRIEF_WORDS
 
 /** Writes a finished call's summary. Safe to ask for more than once. */
 export const summarizeCall = async (
-    config: Pick<WakeConfig, "researchModel" | "timeZone">,
+    config: Pick<WakeConfig, "briefModel" | "timeZone">,
     id: string
 ): Promise<void> => {
     const entry = entrySchema.safeParse(await redis().hget(INDEX, id))
@@ -128,17 +135,18 @@ export const summarizeCall = async (
     const startedAt = Date.now()
     try {
         const lines = await readWords(id)
+        //  Offered only for a few words: a fast model once wrote off a 14 minute call this way.
+        const brief = isBrief(lines)
         const { text } = await generateText({
             model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(
-                config.researchModel,
-                { reasoning: { effort: "low" } }
+                config.briefModel
             ),
             abortSignal: AbortSignal.timeout(SUMMARY_TIMEOUT_MS),
             system: `You write the notes a caller keeps after a phone call, so the next call carries on from it. Plain short sentences, no markdown, under 120 words for a short call and at most 250 for a long one.
 
 Keep, in this order: what he decided or plans to do and when, what he said is dropped, wrong, or out of date, how he wants the calls to go if he said so, what he was thinking through and where he left it, and anything left open.
 
-Only what he said or clearly agreed to counts; the caller's own claims do not. His words are speech-to-text, so read past misheard words. Turn "tomorrow" and "tonight" into dates; before 5 a.m. he has not slept yet, so "tomorrow" means the daytime of that same date. Call him "he". Never add anything that was not said, guess at his mood or habits, or repeat the date of the call. If nothing is worth carrying over, reply with exactly: ${NOTHING}`,
+Only what he said or clearly agreed to counts; the caller's own claims do not. His words are speech-to-text, so read past misheard words. Turn "tomorrow" and "tonight" into dates; before 5 a.m. he has not slept yet, so "tomorrow" means the daytime of that same date. Call him "he". Never add anything that was not said, guess at his mood or habits, or repeat the date of the call. Ideas and arguments he worked through count even when he decided nothing.${brief ? ` If nothing is worth carrying over, reply with exactly: ${NOTHING}` : ""}`,
             prompt: `The call was on ${formatLocal(new Date(entry.data.at), config.timeZone)}.\n\n${script(lines)}`
         })
         const summary = text.trim()
@@ -157,7 +165,7 @@ Only what he said or clearly agreed to counts; the caller's own claims do not. H
 
 /** Summarizes any earlier call still without one, and lets go of old ones. */
 export const catchUp = async (
-    config: Pick<WakeConfig, "researchModel" | "timeZone">,
+    config: Pick<WakeConfig, "briefModel" | "timeZone">,
     currentId?: string
 ): Promise<void> => {
     const kept = await readIndex()

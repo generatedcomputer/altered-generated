@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { describeMemories, joinLines, type Memory } from "./memory.ts"
+import { describeMemories, isBrief, joinLines, type Memory } from "./memory.ts"
 
 const memory = (over: Partial<Memory>): Memory => ({
     id: "a",
@@ -18,6 +18,14 @@ describe("joinLines", () => {
         expect(joinLines({ heard, reply: { turn: 3, text: "Got it." } })).toHaveLength(2)
         expect(joinLines({ heard, reply: { turn: 2, text: "Old." } })).toHaveLength(1)
         expect(joinLines(null)).toEqual([])
+    })
+})
+
+describe("isBrief", () => {
+    it("counts only his words", () => {
+        const long = "word ".repeat(60)
+        expect(isBrief([{ role: "assistant", content: long }])).toBe(true)
+        expect(isBrief([{ role: "user", content: long }])).toBe(false)
     })
 })
 

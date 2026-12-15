@@ -37,7 +37,7 @@ QStash (once or daily) -> POST /wake-call/dial -> Twilio -> your phone
   soon as it lands, with a short update every 15 seconds. If he talks meanwhile, a newer turn takes over.
 
 - **Memory between calls:** the server keeps each call word for word as it happens, and summarizes it the
-  moment it ends (Haiku 5.5). Every turn of a later call reads the summaries of the last ten calls within
+  moment it ends (Sonnet 5.5). Every turn of a later call reads the summaries of the last ten calls within
   seven days, in one request. If he calls back before the summary is ready, the words themselves are used, so
   it never starts without the last call. The newest call beats the notes, until the call is copied into
   the knowledge base. `pnpm lab memory` shows what the next call will remember.
