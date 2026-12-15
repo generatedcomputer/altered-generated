@@ -67,6 +67,7 @@ export const prepareBrief = async (
     const now = new Date()
     const knowledge = await loadKnowledge(config)
     const plain: WakeBrief = {
+        mode,
         at: now.toISOString(),
         opener: morning ? config.firstMessage : "Hey. What's on your mind?",
         mood: "",
@@ -76,14 +77,15 @@ export const prepareBrief = async (
     }
     let brief = plain
     try {
-        const earlier = await listBriefs(8)
+        //  Only calls of the same kind: shown Koa's openers, the morning call opened as Koa.
+        const earlier = (await listBriefs(20)).filter(past => past.mode === mode).slice(0, 8)
         const { output } = await generateText({
             model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(
                 config.briefModel
             ),
             output: Output.object({ schema: generatedSchema }),
             abortSignal: AbortSignal.timeout(BRIEF_TIMEOUT_MS),
-            system: `You plan ${morning ? "a personal wake-up phone call" : "the start of an open phone conversation; the opener is a short, casual hello that says why you are calling if there is a reason, and the angles are things worth raising if he has nothing in mind. Do not mention the time of day or sleep"}. The caller:\n\n${morning ? config.persona : config.koaPersona}\n\n${PLAIN_SPEECH}\n\nWrite for the ear: no markdown, no emoji. Be specific to today. Use only facts given here, and never work out a number of days.`,
+            system: `You plan ${morning ? "a personal wake-up phone call. He is asleep in bed and the opener has to get him up, whatever the clock says. The caller has no name: never say Koa, and do not mention that he booked or asked for the call" : "the start of an open phone conversation; the opener is a short, casual hello that says why you are calling if there is a reason, and the angles are things worth raising if he has nothing in mind. Do not mention the time of day or sleep"}. The caller:\n\n${morning ? config.persona : config.koaPersona}\n\n${PLAIN_SPEECH}\n\nWrite for the ear: no markdown, no emoji. Be specific to today. Use only facts given here, and never work out a number of days.`,
             prompt: [
                 `It is ${formatLocal(now, config.timeZone)}. Why this call is happening: ${reason}.`,
                 `About him:\n${config.context.trim() || "Nothing provided."}`,
@@ -95,7 +97,7 @@ export const prepareBrief = async (
                           .join("\n")}`
             ].join("\n\n")
         })
-        brief = { at: now.toISOString(), ...output, knowledge }
+        brief = { mode, at: now.toISOString(), ...output, knowledge }
     } catch (error) {
         log("wake-call.brief-failed", { error: describeError(error) })
     }

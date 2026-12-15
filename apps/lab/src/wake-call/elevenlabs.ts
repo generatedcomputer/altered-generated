@@ -123,6 +123,7 @@ export const registerCall = (input: {
     direction: "inbound" | "outbound"
     firstMessage: string
     sessionId: string
+    mode: string
 }): Promise<string> =>
     send("POST", "/v1/convai/twilio/register-call", {
         agent_id: input.agentId,
@@ -132,33 +133,90 @@ export const registerCall = (input: {
         conversation_initiation_client_data: {
             conversation_config_override: { agent: { first_message: input.firstMessage } },
             //  Comes back with every turn as `elevenlabs_extra_body`.
-            custom_llm_extra_body: { session: input.sessionId }
+            custom_llm_extra_body: { session: input.sessionId, mode: input.mode }
         }
     })
 
-/** What was said on a past call, oldest first. Without an id, the latest call he spoke on. */
-export const readTranscript = async (
-    agentId: string,
-    conversationId?: string
-): Promise<{ id: string; lines: { role: "user" | "assistant"; content: string }[] }> => {
-    let id = conversationId
-    if (id === undefined) {
-        const { conversations } = await request<{
-            conversations: { conversation_id: string; message_count: number }[]
-        }>("GET", `/v1/convai/conversations?agent_id=${encodeURIComponent(agentId)}&page_size=20`)
-        id = conversations.find(past => past.message_count > 2)?.conversation_id
-    }
-    if (id === undefined) throw new Error("No past conversation to resume")
-    const { transcript } = await request<{
-        transcript: { role: string; message: string | null }[]
+export type Conversation = {
+    id: string
+    status: string
+    /** Unix seconds. */
+    startedAt: number
+    seconds: number
+    inbound: boolean
+    /** False for a rehearsal over the web. */
+    phone: boolean
+    /** Null on calls made before the mode was recorded. */
+    mode: string | null
+    lines: { role: "user" | "assistant"; content: string; at: number }[]
+}
+
+/** Every conversation, newest first, without what was said. */
+export const listConversations = async (agentId: string): Promise<Conversation[]> => {
+    const all: Conversation[] = []
+    let cursor: string | null = null
+    do {
+        const page: {
+            conversations: {
+                conversation_id: string
+                status: string
+                start_time_unix_secs: number
+                call_duration_secs: number
+                direction?: string | null
+            }[]
+            next_cursor?: string | null
+            has_more: boolean
+        } = await request(
+            "GET",
+            `/v1/convai/conversations?agent_id=${encodeURIComponent(agentId)}&page_size=100${cursor === null ? "" : `&cursor=${encodeURIComponent(cursor)}`}`
+        )
+        all.push(
+            ...page.conversations.map(item => ({
+                id: item.conversation_id,
+                status: item.status,
+                startedAt: item.start_time_unix_secs,
+                seconds: item.call_duration_secs,
+                inbound: item.direction === "inbound",
+                phone: false,
+                mode: null,
+                lines: []
+            }))
+        )
+        cursor = page.has_more ? (page.next_cursor ?? null) : null
+    } while (cursor !== null)
+    return all
+}
+
+export const readConversation = async (id: string): Promise<Conversation> => {
+    const body = await request<{
+        status: string
+        metadata: {
+            start_time_unix_secs: number
+            call_duration_secs: number
+            phone_call?: { direction?: string } | null
+        }
+        conversation_initiation_client_data?: {
+            custom_llm_extra_body?: { mode?: string } | null
+        } | null
+        transcript: { role: string; message: string | null; time_in_call_secs: number }[]
     }>("GET", `/v1/convai/conversations/${encodeURIComponent(id)}`)
-    const lines = transcript.flatMap(({ role, message }) => {
-        const content = (message ?? "").trim()
-        if (content === "") return []
-        return [{ role: role === "user" ? ("user" as const) : ("assistant" as const), content }]
-    })
-    if (lines.length === 0) throw new Error(`Conversation ${id} has no transcript`)
-    return { id, lines }
+    const { metadata } = body
+    return {
+        id,
+        status: body.status,
+        startedAt: metadata.start_time_unix_secs,
+        seconds: metadata.call_duration_secs,
+        inbound: metadata.phone_call?.direction === "inbound",
+        phone: metadata.phone_call != null,
+        mode: body.conversation_initiation_client_data?.custom_llm_extra_body?.mode ?? null,
+        lines: body.transcript.flatMap(({ role, message, time_in_call_secs: at }) => {
+            const content = (message ?? "").trim()
+            if (content === "" || content === "...") return []
+            return [
+                { role: role === "user" ? ("user" as const) : ("assistant" as const), content, at }
+            ]
+        })
+    }
 }
 
 export type Voice = {
