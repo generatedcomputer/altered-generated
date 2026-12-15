@@ -2,11 +2,19 @@
 
 A thin native wrapper around the hosted thought editor (D175): one SwiftUI multiplatform target
 with one WKWebView, pointed at `https://generated-thought-editor-prototype.vercel.app`. Every
-deploy of the editor is the update; nothing is bundled. Generated, and disclosed as such.
+deploy of the editor is the update; nothing is bundled. Generated, and disclosed as such. Installed as
+**ALTERED (Generated)**.
 
 ## Run it
 
-On the Mac, once: `brew install xcodegen`. Then:
+On the Mac, once: `brew install xcodegen`. Then, from anywhere in the repository:
+
+```sh
+pnpm shell   # builds, replaces /Applications/ALTERED (Generated).app, and opens it
+```
+
+The first run on a new machine needs the team id: `ALTERED_TEAM=<your team id> pnpm shell`. For the iPhone, or to
+debug, use Xcode:
 
 ```sh
 cd apps/shell
@@ -14,8 +22,8 @@ ALTERED_TEAM=<your team id> xcodegen   # makes AlteredShell.xcodeproj (gitignore
 open AlteredShell.xcodeproj             # pick a destination, press Run
 ```
 
-- **Mac:** pick **My Mac** as the destination and press Run. The app is `ALTERED.app`; drag it
-  from Xcode's Products folder to Applications to keep it.
+- **Mac:** pick **My Mac** as the destination and press Run. Xcode runs its own copy from DerivedData; `pnpm shell`
+  is what updates the one in Applications.
 - **iPhone:** plug it in (or pair it over Wi-Fi), pick it as the destination, press Run. The
   first time, trust the developer profile in Settings, General, VPN and Device Management.
 
@@ -41,6 +49,12 @@ build lifts the app-bound domain limit, so there is no service worker there.
 `python3 -m http.server 8000 --directory apps/shell/Tools` and point `ALTERED_SHELL_URL` at
 `http://localhost:8000/keylog.html`.
 
+Preview the icon without building, with the tool inside Xcode:
+
+```sh
+"$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool" apps/shell/Shell/Resources/AppIcon.icon --export-image --output-file /tmp/icon.png --platform macOS --rendition Default --width 512 --height 512 --scale 1
+```
+
 ## What it does
 
 - **One web view** on the hosted editor, kept for the app's lifetime, with the default persistent
@@ -53,6 +67,10 @@ build lifts the app-bound domain limit, so there is no service worker there.
   domain, so the service worker runs and a cold open comes from cache.
 - **iPhone:** full screen under the safe areas (the page pads itself), no root bounce, #101010
   launch screen, and the web view stays hidden until the page has painted.
+- **Option-Space (Mac):** shows the editor from any app, ready for keys; again hides it and gives the keyboard back.
+  Works while the app is running, including with its window closed. No permission needed. A refusal is logged under
+  the `summon` category.
+- **Start page:** the Mac opens `/markdown` (D384); the iPhone opens the classic editor.
 - **Mac:** no title bar; a 28pt #101010 strip holds the stoplights and drags the window. No
   window tabs. Closing the window keeps the app running, and the Dock reopens the same page
   without a reload. The menus keep only Quit, Hide, Hide Others, Minimize, and the Edit menu, so
@@ -121,10 +139,12 @@ Each comes as its own change when it earns it (D175).
 | `Shell/WebView_iOS.swift` | iPhone: the representable, app-bound domains, safe areas, Safari. |
 | `Shell/WebView_macOS.swift` | Mac: the representable, keyboard focus, the default browser. |
 | `Shell/Window_macOS.swift` | Mac: the drag strip, the stripped menus, staying warm. |
+| `Shell/Summon_macOS.swift` | Mac: Option-Space, and the one way the window is opened. |
 | `Shell/MenuBar_macOS.swift` | Mac: the menu bar item, its drawing, and the marquee. |
 | `Shell/MenuBarState_macOS.swift` | Mac: the strip's state document and its checks. |
 | `Shell/Mac.entitlements` | Mac: App Sandbox with outgoing network only. |
-| `Shell/Resources/` | The app icon (the editor's icon) and the #101010 background colour. |
+| `Shell/Resources/` | The app icon (`AppIcon.icon`, an Icon Composer document: the mark on #101010) and the #101010 background colour. |
+| `Tools/app.mjs`, `Tools/run.mjs` | Build, install, and restart the Mac app; `pnpm shell`. |
 | `Tools/menubar.mjs` | The `pnpm menubar` command. |
 | `Tools/keylog.html` | A development aid for checking Cmd key delivery; not part of the app. |
 

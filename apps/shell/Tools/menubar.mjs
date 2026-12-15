@@ -3,10 +3,10 @@
 import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { APP, build, fail, restart, say } from "./app.mjs"
 
 const SHELL = resolve(import.meta.dirname, "..")
 const FILE = resolve(SHELL, ".menubar.json")
-const APP = resolve(SHELL, "build/DerivedData/Build/Products/Debug/ALTERED.app")
 
 const DEFAULTS = {
     enabled: true,
@@ -21,7 +21,7 @@ const DEFAULTS = {
 
 const USAGE = `pnpm menubar <command>
 
-  run                  build the Mac app, (re)start it, show the strip
+  run                  build and install the Mac app, (re)start it, show the strip
   on | off             show or hide the strip
   set <text>           change the text, keep the mode
   static [text]        hold still; text over the width ends in …
@@ -34,13 +34,6 @@ const USAGE = `pnpm menubar <command>
   status               the saved settings
   apply                send .menubar.json again, after editing it by hand
   reset                back to the defaults`
-
-const say = line => process.stdout.write(`${line}\n`)
-
-function fail(message) {
-    process.stderr.write(`${message}\n`)
-    process.exit(1)
-}
 
 function number(name, raw, min, max) {
     const value = typeof raw === "string" && raw.trim() === "" ? Number.NaN : Number(raw)
@@ -111,79 +104,15 @@ function send(state) {
     execFileSync("open", ["-g", "-a", APP, url], { stdio: "inherit" })
 }
 
-/** The signing team: the environment, or the one the last generated project used. */
-function team() {
-    const { ALTERED_TEAM } = process.env
-    if (ALTERED_TEAM) return ALTERED_TEAM
-    const project = resolve(SHELL, "AlteredShell.xcodeproj/project.pbxproj")
-    const found =
-        existsSync(project) &&
-        readFileSync(project, "utf8").match(/DEVELOPMENT_TEAM = "?([A-Z0-9]{10})/)
-    if (!found)
-        fail("Set ALTERED_TEAM to your team id (Xcode, Settings, Accounts), then run again.")
-    return found[1]
-}
-
-function run(state) {
-    const env = { ...process.env, ALTERED_TEAM: team() }
-    const options = { cwd: SHELL, env, stdio: "inherit" }
-    execFileSync("xcodegen", ["generate", "--quiet"], options)
-    say("Building...")
-    const project = ["-project", "AlteredShell.xcodeproj", "-scheme", "AlteredShell"]
-    const target = ["-configuration", "Debug", "-destination", "platform=macOS,arch=arm64"]
-    execFileSync(
-        "xcodebuild",
-        ["build", "-quiet", ...project, ...target, "-derivedDataPath", "build/DerivedData"],
-        options
-    )
-    quit()
-    //  Started normally first: an app started by the URL alone shows the strip but no window.
-    start()
-    send({ ...state, enabled: true })
-}
-
-/** Launch Services refuses (-600) for a moment after the old process is gone, so this retries. */
-function start() {
-    for (let tries = 1; ; tries++) {
-        try {
-            execFileSync("open", ["-g", APP], { stdio: "pipe", encoding: "utf8" })
-            return
-        } catch (error) {
-            if (tries === 20) fail(`The app did not start: ${error.stderr || error.message}`)
-            sleep(250)
-        }
-    }
-}
-
-function sleep(milliseconds) {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds)
-}
-
-/** Quits this build if it is running, so the new one starts. */
-function quit() {
-    const pattern = `${APP}/Contents/MacOS/ALTERED`
-    const running = () => {
-        try {
-            return execFileSync("pgrep", ["-f", pattern], { encoding: "utf8" }).trim().split("\n")
-        } catch (error) {
-            if (error.status === 1) return []
-            throw error
-        }
-    }
-    for (const pid of running()) process.kill(Number(pid), "SIGTERM")
-    for (let tries = 0; running().length > 0; tries++) {
-        if (tries === 50) fail("The running app did not quit. Quit it and run this again.")
-        sleep(100)
-    }
-}
-
 const [command, value] = process.argv.slice(2)
 const state = load()
 const withMode = mode => ({ ...state, mode, text: value ?? state.text })
 
 switch (command) {
     case "run":
-        run(state)
+        build()
+        restart()
+        send({ ...state, enabled: true })
         break
     case "on":
     case "off":

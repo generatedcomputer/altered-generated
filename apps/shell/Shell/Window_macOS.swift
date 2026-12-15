@@ -8,6 +8,7 @@
     /// same web view with no reload. No window tabs, so Cmd-T is the editor's.
     final class MacAppDelegate: NSObject, NSApplicationDelegate {
         private let menuBar = MenuBar()
+        private let summon = Summon()
 
         func applicationWillFinishLaunching(_ notification: Notification) {
             NSWindow.allowsAutomaticWindowTabbing = false
@@ -15,6 +16,7 @@
 
         func applicationDidFinishLaunching(_ notification: Notification) {
             menuBar.restore()
+            summon.start()
         }
 
         #if DEBUG

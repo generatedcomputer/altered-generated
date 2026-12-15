@@ -87,7 +87,7 @@ struct FailureView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("ALTERED could not open.")
+            Text("ALTERED (Generated) could not open.")
                 .foregroundStyle(.white)
             Text(message)
                 .foregroundStyle(.gray)
