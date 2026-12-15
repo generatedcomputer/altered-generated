@@ -105,8 +105,16 @@ export const describeFresh = (lookups: CallSession["lookups"]): string =>
         )
         .join("\n\n")
 
+const WARN_MINUTES = 6
+
 export const buildInstructions = (
-    config: { persona: string; koaPersona: string; context: string; timeZone: string },
+    config: {
+        persona: string
+        koaPersona: string
+        context: string
+        timeZone: string
+        maxMinutes: number
+    },
     now: Date,
     session: CallSession
 ): string => {
@@ -128,6 +136,12 @@ export const buildInstructions = (
     parts.push(
         `It is now ${formatLocal(now, config.timeZone)}, in ${config.timeZone}. Times you pass to tools are ISO 8601 with this offset.`
     )
+    //  The line is cut at the limit, mid-word if need be, and he can talk for minutes at a time.
+    const minutesLeft = config.maxMinutes - (now.getTime() - Date.parse(session.startedAt)) / 60_000
+    if (minutesLeft < WARN_MINUTES)
+        parts.push(
+            `This call cuts off by itself in about ${Math.max(1, Math.floor(minutesLeft))} minutes. If you have not told him yet, tell him now, and help him finish his thought.`
+        )
     if (brief.knowledge !== "")
         parts.push(
             `Where his work stands right now. Use it when he asks what to do or needs something concrete:\n${brief.knowledge}`

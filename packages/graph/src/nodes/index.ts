@@ -1377,6 +1377,7 @@ const nodes = defineNodes([
                 "briefModel",
                 "researchModel",
                 "maxAttempts",
+                "maxMinutes",
                 "koaPersona",
                 "timeZone",
                 "persona",

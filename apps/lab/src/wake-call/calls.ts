@@ -2,13 +2,14 @@ import { Client } from "@upstash/qstash"
 import { publicUrl, requireEnv } from "../env.ts"
 import { log } from "../log.ts"
 import { answerBrief, comebackBrief, prepareBrief } from "./brief.ts"
-import { registerCall } from "./elevenlabs.ts"
+import { readTranscript, registerCall } from "./elevenlabs.ts"
 import {
     afterCall,
     type CallRequest,
     type CallSession,
     claimRedial,
     createSession,
+    type EarlierLine,
     readSession,
     readSessionByCall,
     readStop,
@@ -35,8 +36,12 @@ export const answeredPath = "/wake-call/answered"
 export const machinePath = "/wake-call/machine"
 export const endedPath = "/wake-call/ended"
 
-const ring = async (request: CallRequest, brief: WakeBrief): Promise<string> => {
-    const sessionId = await createSession(request, brief)
+const ring = async (
+    request: CallRequest,
+    brief: WakeBrief,
+    earlier: EarlierLine[] = []
+): Promise<string> => {
+    const sessionId = await createSession(request, brief, earlier)
     const callSid = await dial({
         from: requireEnv("TWILIO_PHONE_NUMBER"),
         to: requireEnv("OPERATOR_PHONE_NUMBER"),
@@ -58,6 +63,21 @@ const agentId = async (): Promise<string> => {
     if (resources.agentId === undefined)
         throw new Error("No ElevenLabs agent yet. Run: pnpm lab agent sync")
     return resources.agentId
+}
+
+/** Rings him to carry on an earlier conversation, with everything said on it still in mind. */
+export const resumeCall = async (opener: string, conversationId?: string): Promise<string> => {
+    const { id, lines } = await readTranscript(await agentId(), conversationId)
+    log("wake-call.resuming", { conversationId: id, lines: lines.length })
+    return ring(
+        {
+            mode: "koa",
+            reason: "the last call was cut off, and you are picking up exactly where he left off",
+            attempt: 1
+        },
+        { ...(await answerBrief()), opener },
+        lines
+    )
 }
 
 /** He picked up a call we placed: returns what connects it to the voice agent. */
