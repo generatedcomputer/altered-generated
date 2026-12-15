@@ -1009,7 +1009,7 @@ const nodes = defineNodes([
         parent: "thought-editor",
         title: "Markdown editor",
         description:
-            "The new look, from the ground up (D384): thoughts as lines of markdown at /markdown, in the marketing site's renderer styles copied unchanged. Alias, content, and created date on one line each, a blank line between, inside the 64ch measure. Tab and the arrows move a focus that looks like text selected by dragging, and an actions link at the bottom right opens a small menu. Ctrl-1, 2, and 3 switch between the three editors. Viewing and copying only so far.",
+            "The new look, from the ground up (D384, D387): ten thoughts a page as lines of markdown at /markdown, in the marketing site's renderer styles copied unchanged, at one fixed size that never scrolls. Links under the list turn the page and put the actions in the list's place, and an optional inspector is divided as a markdown table is. The focus style, compact spacing, and the inspector switch from the keyboard or a config file. Escape closes what is open, then hides the Mac app. Viewing and copying only so far.",
         sources: ["apps/thought-editor/markdown.html", "apps/thought-editor/src/markdown/**"],
         relations: [
             { type: "uses", to: "thought-editor-local-store" },
@@ -1346,7 +1346,7 @@ const nodes = defineNodes([
         parent: "apple-shell-macos",
         title: "Summon with Option-Space",
         description:
-            "Option-Space from any app brings the editor to the front ready for keys, and pressed again hides it and returns the keyboard to the app that had it, like Raycast (D384). Works while the app runs, window closed or not, with no Accessibility permission.",
+            "Option-Space from any app brings the editor to the front ready for keys, and pressed again hides it and returns the keyboard to the app that had it, like Raycast (D384). Works while the app runs, window closed or not, with no Accessibility permission. Escape in the markdown editor hides it too, through the app's one bridge message.",
         sources: ["apps/shell/Shell/Summon_macOS.swift"],
         status: "done",
         data: { quality: { logging: true, errorHandling: true, tests: "n/a", security: true } }
