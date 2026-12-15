@@ -14,7 +14,7 @@ const GITHUB_TIMEOUT_MS = 10_000
 const DIGEST_TIMEOUT_MS = 60_000
 const RECENT_DECISIONS = 12
 
-const github = async (path: string, accept: string): Promise<string> => {
+export const githubFetch = async (path: string, accept: string): Promise<Response> => {
     const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/${path}`, {
         headers: {
             authorization: `Bearer ${requireEnv("KB_GITHUB_TOKEN")}`,
@@ -25,8 +25,14 @@ const github = async (path: string, accept: string): Promise<string> => {
         signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS)
     })
     if (!response.ok) throw new Error(`GitHub ${path} failed with ${response.status}`)
-    return response.text()
+    return response
 }
+
+const github = async (path: string, accept: string): Promise<string> =>
+    (await githubFetch(path, accept)).text()
+
+export const currentCommit = async (): Promise<string> =>
+    (await github("commits/main", "application/vnd.github.sha")).trim()
 
 const readFileAt = (path: string, sha: string): Promise<string> =>
     github(`contents/${path}?ref=${sha}`, "application/vnd.github.raw+json")
@@ -45,7 +51,7 @@ const summarize = async (config: WakeConfig, sha: string): Promise<string> => {
     )
     const { text } = await generateText({
         model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(
-            config.briefModel
+            config.researchModel
         ),
         abortSignal: AbortSignal.timeout(DIGEST_TIMEOUT_MS),
         system: `You brief the caller of a personal wake-up call on where his work stands. Write under 250 words of plain spoken-style notes, no markdown:
@@ -68,7 +74,7 @@ export const loadKnowledge = async (config: WakeConfig): Promise<string> => {
     const startedAt = Date.now()
     const cached = await readDigest()
     try {
-        const sha = (await github("commits/main", "application/vnd.github.sha")).trim()
+        const sha = await currentCommit()
         if (cached?.sha === sha) {
             log("wake-call.knowledge", { sha, cached: true, ms: Date.now() - startedAt })
             return cached.text

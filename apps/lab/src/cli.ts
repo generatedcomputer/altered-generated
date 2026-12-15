@@ -10,6 +10,8 @@ import {
     updateAgent
 } from "./wake-call/elevenlabs.ts"
 import { loadKnowledge } from "./wake-call/knowledge.ts"
+import { research } from "./wake-call/research.ts"
+import { type CallRequest, stopRedials } from "./wake-call/session.ts"
 import {
     AGENT_KEYS,
     configSchema,
@@ -23,6 +25,7 @@ import {
     writeResources
 } from "./wake-call/store.ts"
 import { dailyCronUtc, formatLocal, parseWhen } from "./wake-call/time.ts"
+import { routeIncomingCalls } from "./wake-call/twilio.ts"
 
 const USAGE = `pnpm lab <command>
 
@@ -34,12 +37,18 @@ const USAGE = `pnpm lab <command>
   voices                      list the ElevenLabs voices on the account
   agent sync                  create or update the ElevenLabs agent (and its LLM secret)
   phone import                hand the Twilio number to ElevenLabs
+  phone answer                send incoming calls to us, for ring-back (run after phone import)
 
   call now [note]             ring now; the note steers this one call
   call at <when>              ring once: 2026-12-14T04:00 (local), ISO with offset, or "in 2h"
   call daily <HH:mm>          ring every day at a local time
+  call stop                   stop ringing again for calls already made
   call list                   show what is scheduled
   call cancel <id>            cancel a one-off or a daily call
+  (call now, at, and daily take --koa for the open assistant, --once for no ringing
+   again, --redial to ring again in koa mode)
+
+  ask <question>              search the knowledge base the way a call does
   knowledge                   refresh and print what the caller knows about the work
   log                         recent wake confirmations`
 
@@ -59,6 +68,30 @@ const syncAgent = async (config: WakeConfig): Promise<string> => {
     const { agent_id: agentId } = await createAgent(config, llmUrl(), secretId)
     await writeResources({ ...(await readResources()), agentId })
     return `Created agent ${agentId} (LLM at ${llmUrl()}).`
+}
+
+/** Splits off `--koa`, `--once` and `--redial`; what is left is a note, or a time. */
+const readRequest = (
+    note: string[],
+    reason: string,
+    words: string[] = note
+): { request: CallRequest; rest: string[] } => {
+    const rest = words.filter(word => !word.startsWith("--"))
+    const unknown = words.filter(
+        word => word.startsWith("--") && !["--koa", "--once", "--redial"].includes(word)
+    )
+    if (unknown.length > 0) throw new Error(`Unknown option ${unknown.join(", ")}`)
+    const text = note.filter(word => !word.startsWith("--")).join(" ")
+    return {
+        rest,
+        request: {
+            reason: text || reason,
+            mode: words.includes("--koa") ? "koa" : "morning",
+            attempt: 1,
+            ...(words.includes("--once") ? { redial: false } : {}),
+            ...(words.includes("--redial") ? { redial: true } : {})
+        }
+    }
 }
 
 const commands: Record<string, (args: string[]) => Promise<string>> = {
@@ -121,25 +154,35 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
         await writeResources({ ...(await readResources()), phoneNumberId })
         return `Imported ${phoneNumber} as ${phoneNumberId}.`
     },
+    "phone answer": async () => {
+        await routeIncomingCalls(
+            requireEnv("TWILIO_PHONE_NUMBER"),
+            `${publicUrl()}/wake-call/incoming`
+        )
+        return "Ring the number from your phone: it declines, then calls you straight back."
+    },
     "call now": async words => {
         const { conversationId } = await placeCall(
-            words.join(" ") || "he asked for a call right now"
+            readRequest(words, "he asked for a call right now").request
         )
         return `Ringing. Conversation ${conversationId ?? "(no id returned)"}.`
     },
     "call at": async words => {
         const { timeZone } = await readConfig()
         const now = new Date()
-        const at = parseWhen(words.join(" "), now, timeZone)
+        const { request, rest } = readRequest([], "he scheduled this one himself", words)
+        const at = parseWhen(rest.join(" "), now, timeZone)
         if (at.getTime() <= now.getTime())
             throw new Error(`${formatLocal(at, timeZone)} is in the past.`)
-        const id = await scheduleOnce(at, "he scheduled this one himself")
+        const id = await scheduleOnce(at, request)
         return `Scheduled ${formatLocal(at, timeZone)}. Id ${id}`
     },
-    "call daily": async ([time]) => {
+    "call daily": async words => {
+        const { request, rest } = readRequest([], "his daily call", words)
+        const [time] = rest
         const { timeZone } = await readConfig()
         const cron = dailyCronUtc(time ?? "", new Date(), timeZone)
-        const id = await scheduleDaily(cron)
+        const id = await scheduleDaily(cron, request)
         return `Daily at ${time} ${timeZone} (cron "${cron}" UTC). Id ${id}`
     },
     "call list": async () => {
@@ -157,6 +200,10 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
         ]
         return lines.length === 0 ? "Nothing scheduled." : lines.join("\n")
     },
+    "call stop": async () => {
+        await stopRedials()
+        return "It will not ring again for any call made so far. Scheduled calls are unchanged."
+    },
     "call cancel": async ([id]) => {
         if (id === undefined) throw new Error("Usage: call cancel <id>")
         return `Cancelled the ${await cancel(id)} call ${id}.`
@@ -164,6 +211,10 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
     knowledge: async () => {
         const text = await loadKnowledge(await readConfig())
         return text === "" ? "No digest: the knowledge base could not be read." : text
+    },
+    ask: async words => {
+        if (words.length === 0) throw new Error("Usage: ask <question>")
+        return research(await readConfig(), words.join(" "))
     },
     log: async () => {
         const { timeZone } = await readConfig()

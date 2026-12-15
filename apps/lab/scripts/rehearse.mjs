@@ -1,10 +1,13 @@
 import { writeFileSync } from "node:fs"
+import { prepareBrief } from "../src/wake-call/brief.ts"
+import { createSession } from "../src/wake-call/session.ts"
+import { readConfig } from "../src/wake-call/store.ts"
 
 //  A spoken rehearsal without a phone: a stock voice plays him, streamed to the live ElevenLabs
 //  agent in real time. Prints the transcript and the silence before each reply, and records both
 //  sides to a WAV. Uses about 80 seconds of ElevenLabs credit, and writes to the real wake log.
 const KEY = { "xi-api-key": process.env.ELEVENLABS_API_KEY },
-    out = process.argv[2] ?? "rehearsal.wav"
+    out = "rehearsal.wav"
 const print = line => process.stdout.write(`${line}\n`)
 const stored = await (
     await fetch(`${process.env.UPSTASH_REDIS_REST_URL}/get/lab:wake-call:resources`, {
@@ -14,14 +17,31 @@ const stored = await (
 const agent = JSON.parse(stored.result).agentId
 const RATE = 16000,
     ME = "iP95p4xoKVk53GoZ742B"
-const lines = [
-    "Ugh. What time is it? I barely slept, man.",
-    "Okay, okay. I'm standing, the lights are on.",
-    "I'll make a coffee, then fix the sort order on the thought list. That's the first block.",
-    "Nope, that's it. Hang up, I'm going to work."
-]
+const koa = process.argv.includes("koa")
+//  null is a turn he stays silent on.
+const lines = koa
+    ? [
+          "Hey. I've got a question for you. What were the biggest aha moments I had while figuring out ALTERED? The ones I could build marketing on.",
+          "Cool. While you look, what should I work on tomorrow morning?",
+          null,
+          null,
+          "That's really good. Alright, that's all I needed. Talk later."
+      ]
+    : [
+          "Ugh. What time is it? I barely slept, man.",
+          "Okay, okay. I'm standing, the lights are on.",
+          "I'll make a coffee, then fix the sort order on the thought list. That's the first block.",
+          "Nope, that's it. Hang up, I'm going to work."
+      ]
+const request = { mode: koa ? "koa" : "morning", reason: "a rehearsal", attempt: 1, redial: false }
+const brief = await prepareBrief(await readConfig(), request)
+const session = await createSession(request, brief)
 const speech = []
 for (const text of lines) {
+    if (text === null) {
+        speech.push(null)
+        continue
+    }
     const r = await fetch(
         `https://api.elevenlabs.io/v1/text-to-speech/${ME}?output_format=pcm_16000`,
         {
@@ -55,7 +75,11 @@ let playEnd = 0,
     id
 const send = o => ws.readyState === 1 && ws.send(JSON.stringify(o))
 ws.onopen = () => {
-    send({ type: "conversation_initiation_client_data" })
+    send({
+        type: "conversation_initiation_client_data",
+        conversation_config_override: { agent: { first_message: brief.opener } },
+        custom_llm_extra_body: { session }
+    })
     let sent = 0
     const start = Date.now()
     setInterval(() => {
@@ -65,8 +89,8 @@ ws.onopen = () => {
             if (!current && !armed && turn < speech.length && now() > playEnd + 700) {
                 current = speech[turn]
                 offset = 0
-                tracks.push([now(), current])
-                print(`[${(now() / 1000).toFixed(1)}s] ME: ${lines[turn]}`)
+                if (current) tracks.push([now(), current])
+                print(`[${(now() / 1000).toFixed(1)}s] ME: ${lines[turn] ?? "(says nothing)"}`)
                 turn++
                 armed = true
             }
@@ -135,6 +159,6 @@ ws.onclose = e => {
     finish()
 }
 setTimeout(() => {
-    print("gave up after 110s")
+    print("gave up after 150s")
     finish()
-}, 110000)
+}, 150000)

@@ -76,9 +76,12 @@ const agentBody = (config: WakeConfig, llmUrl: string, secretId: string) => ({
         },
         conversation: { max_duration_seconds: 1800 }
     },
-    //  Each call brings its own opening line.
+    //  Each call brings its own opening line and session id.
     platform_settings: {
-        overrides: { conversation_config_override: { agent: { first_message: true } } }
+        overrides: {
+            conversation_config_override: { agent: { first_message: true } },
+            custom_llm_extra_body: true
+        }
     }
 })
 
@@ -127,6 +130,7 @@ export const startOutboundCall = (input: {
     phoneNumberId: string
     to: string
     firstMessage: string
+    sessionId: string
 }) =>
     request<{ success: boolean; message: string; conversation_id?: string; callSid?: string }>(
         "POST",
@@ -136,7 +140,9 @@ export const startOutboundCall = (input: {
             agent_phone_number_id: input.phoneNumberId,
             to_number: input.to,
             conversation_initiation_client_data: {
-                conversation_config_override: { agent: { first_message: input.firstMessage } }
+                conversation_config_override: { agent: { first_message: input.firstMessage } },
+                //  Comes back with every turn as `elevenlabs_extra_body`.
+                custom_llm_extra_body: { session: input.sessionId }
             }
         }
     )
