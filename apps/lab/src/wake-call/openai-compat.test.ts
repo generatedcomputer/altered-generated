@@ -72,7 +72,7 @@ describe("toChatCompletionStream", () => {
         expect(choices.at(-1).finish_reason).toBe("tool_calls")
     })
 
-    it("keeps the farewell when nothing was said", async () => {
+    it("speaks the farewell when nothing was said", async () => {
         const choices = await collect([
             {
                 type: "tool-call",
@@ -82,6 +82,7 @@ describe("toChatCompletionStream", () => {
             }
         ])
         const [call] = choices.flatMap(choice => choice.delta.tool_calls ?? [])
-        expect(JSON.parse(call.function.arguments)).toEqual({ reason: "done", message: "Go." })
+        expect(JSON.parse(call.function.arguments)).toEqual({ reason: "done" })
+        expect(choices.map(choice => choice.delta.content ?? "").join("")).toBe("Go.")
     })
 })

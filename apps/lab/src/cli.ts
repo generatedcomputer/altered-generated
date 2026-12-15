@@ -9,6 +9,7 @@ import {
     listVoices,
     updateAgent
 } from "./wake-call/elevenlabs.ts"
+import { loadKnowledge } from "./wake-call/knowledge.ts"
 import {
     AGENT_KEYS,
     configSchema,
@@ -34,11 +35,12 @@ const USAGE = `pnpm lab <command>
   agent sync                  create or update the ElevenLabs agent (and its LLM secret)
   phone import                hand the Twilio number to ElevenLabs
 
-  call now                    ring now
+  call now [note]             ring now; the note steers this one call
   call at <when>              ring once: 2026-12-14T04:00 (local), ISO with offset, or "in 2h"
   call daily <HH:mm>          ring every day at a local time
   call list                   show what is scheduled
   call cancel <id>            cancel a one-off or a daily call
+  knowledge                   refresh and print what the caller knows about the work
   log                         recent wake confirmations`
 
 const llmUrl = (): string => `${publicUrl()}/wake-call/llm`
@@ -119,8 +121,10 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
         await writeResources({ ...(await readResources()), phoneNumberId })
         return `Imported ${phoneNumber} as ${phoneNumberId}.`
     },
-    "call now": async () => {
-        const { conversationId } = await placeCall("now")
+    "call now": async words => {
+        const { conversationId } = await placeCall(
+            words.join(" ") || "he asked for a call right now"
+        )
         return `Ringing. Conversation ${conversationId ?? "(no id returned)"}.`
     },
     "call at": async words => {
@@ -129,7 +133,7 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
         const at = parseWhen(words.join(" "), now, timeZone)
         if (at.getTime() <= now.getTime())
             throw new Error(`${formatLocal(at, timeZone)} is in the past.`)
-        const id = await scheduleOnce(at, "manual")
+        const id = await scheduleOnce(at, "he scheduled this one himself")
         return `Scheduled ${formatLocal(at, timeZone)}. Id ${id}`
     },
     "call daily": async ([time]) => {
@@ -156,6 +160,10 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
     "call cancel": async ([id]) => {
         if (id === undefined) throw new Error("Usage: call cancel <id>")
         return `Cancelled the ${await cancel(id)} call ${id}.`
+    },
+    knowledge: async () => {
+        const text = await loadKnowledge(await readConfig())
+        return text === "" ? "No digest: the knowledge base could not be read." : text
     },
     log: async () => {
         const { timeZone } = await readConfig()

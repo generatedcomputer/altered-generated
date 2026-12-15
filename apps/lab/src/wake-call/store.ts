@@ -11,6 +11,8 @@ export const configSchema = z.object({
     llmModel: z.string().min(1),
     /** How long the model may think before it speaks. Every step up is silence on the line. */
     reasoning: z.enum(["none", "minimal", "low", "medium"]).default("minimal"),
+    /** OpenRouter model id that plans each call before it is dialed. Slow is fine here. */
+    briefModel: z.string().min(1).default("anthropic/claude-sonnet-5.5"),
     /** IANA zone used to read and speak times. */
     timeZone: z.string().min(1),
     /** Who the caller is and how they talk. Public-safe; the default lives in persona.ts. */
@@ -21,7 +23,7 @@ export const configSchema = z.object({
     voiceId: z.string().min(1),
     /** ElevenLabs TTS model. Synced onto the ElevenLabs agent. */
     ttsModel: z.string().min(1),
-    /** The opening line, spoken the moment the call connects. Synced onto the ElevenLabs agent. */
+    /** The opening line when a call could not be planned. Synced onto the ElevenLabs agent. */
     firstMessage: z.string().min(1)
 })
 
@@ -31,10 +33,11 @@ export type WakeConfig = z.infer<typeof configSchema>
 export const AGENT_KEYS = ["voiceId", "ttsModel", "firstMessage", "llmModel"] as const
 
 export const DEFAULT_CONFIG: WakeConfig = {
-    //  Measured on the real prompt: thinking models pause 2 to 4 seconds once a call gets going;
-    //  with thinking off the first words come in about half a second at any length.
-    llmModel: "openai/gpt-5.4-mini",
+    //  Measured on the real prompt: thinking models pause 2 to 4 seconds once a call gets going.
+    //  Sonnet 5.5 cannot turn thinking off; Sonnet 5 can, and starts speaking in about 0.6.
+    llmModel: "anthropic/claude-sonnet-5",
     reasoning: "none",
+    briefModel: "anthropic/claude-sonnet-5.5",
     timeZone: "America/Edmonton",
     persona: DEFAULT_PERSONA,
     context: "",
@@ -59,6 +62,8 @@ const KEYS = {
     pending: "lab:wake-call:pending",
     dialed: (messageId: string) => `lab:wake-call:dialed:${messageId}`,
     signature: (signature: string) => `lab:wake-call:signature:${signature}`,
+    briefs: "lab:wake-call:briefs",
+    digest: "lab:wake-call:digest",
     wakeLog: "lab:wake-call:log"
 }
 
@@ -71,6 +76,42 @@ export const readConfig = async (): Promise<WakeConfig> => {
 export const writeConfig = async (config: WakeConfig): Promise<void> => {
     await redis().set(KEYS.config, configSchema.parse(config))
 }
+
+/** The plan for one call, made just before it is dialed. */
+const briefSchema = z.object({
+    at: z.string(),
+    opener: z.string().min(1),
+    mood: z.string(),
+    angles: z.array(z.string()),
+    /** Where his work stands, from the knowledge base. Empty when it could not be read. */
+    knowledge: z.string().default("")
+})
+export type WakeBrief = z.infer<typeof briefSchema>
+
+/** The knowledge base summary, and the commit it was made from. */
+const digestSchema = z.object({ sha: z.string(), text: z.string().min(1), at: z.string() })
+export type KnowledgeDigest = z.infer<typeof digestSchema>
+
+export const readDigest = async (): Promise<KnowledgeDigest | null> => {
+    //  An unreadable digest counts as none: it is a cache, and must never stop a call.
+    const stored = digestSchema.safeParse(await redis().get(KEYS.digest))
+    return stored.success ? stored.data : null
+}
+
+export const writeDigest = async (digest: KnowledgeDigest): Promise<void> => {
+    await redis().set(KEYS.digest, digest)
+}
+
+const KEPT_BRIEFS = 20
+
+/** Saves a plan as the current one. Earlier plans are kept so later calls can avoid them. */
+export const writeBrief = async (brief: WakeBrief): Promise<void> => {
+    await redis().lpush(KEYS.briefs, brief)
+    await redis().ltrim(KEYS.briefs, 0, KEPT_BRIEFS - 1)
+}
+
+export const listBriefs = async (count: number): Promise<WakeBrief[]> =>
+    (await redis().lrange(KEYS.briefs, 0, count - 1)).map(entry => briefSchema.parse(entry))
 
 export const hasConfig = async (): Promise<boolean> => (await redis().exists(KEYS.config)) === 1
 

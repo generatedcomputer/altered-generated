@@ -1374,6 +1374,7 @@ const nodes = defineNodes([
             controls: [
                 "llmModel",
                 "reasoning",
+                "briefModel",
                 "timeZone",
                 "persona",
                 "context",
@@ -1388,9 +1389,13 @@ const nodes = defineNodes([
         parent: "lab-wake-call",
         title: "Conversation loop",
         description:
-            "The custom LLM endpoint ElevenLabs calls each turn: a bearer-checked OpenAI-compatible route that runs a ToolLoopAgent (GPT-5.4 mini without thinking, through OpenRouter; configurable) with the caller persona, and streams speech-ready text back. Tools: confirm he is up, schedule a callback for a time he names, and end the call through ElevenLabs.",
+            "The custom LLM endpoint ElevenLabs calls each turn: a bearer-checked OpenAI-compatible route that runs a ToolLoopAgent (Sonnet 5 without thinking, through OpenRouter; configurable) with the caller persona, and streams speech-ready text back. Before dialing, a summary of the private knowledge base (cached by commit) and a fresh brief give each call its own opener and angles. Tools: confirm he is up, schedule a callback for a time he names, and end the call through ElevenLabs.",
         sources: [
             "apps/lab/src/wake-call/agent.ts",
+            "apps/lab/scripts/rehearse.mjs",
+            "apps/lab/src/wake-call/brief.ts",
+            "apps/lab/src/wake-call/knowledge.ts",
+            "apps/lab/src/wake-call/knowledge.test.ts",
             "apps/lab/src/wake-call/persona.ts",
             "apps/lab/src/wake-call/openai-compat.ts",
             "apps/lab/src/wake-call/openai-compat.test.ts",

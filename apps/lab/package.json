@@ -7,7 +7,8 @@
         "dev": "node --experimental-strip-types --no-warnings=ExperimentalWarning --env-file-if-exists=.env.local src/serve.ts",
         "cli": "node --experimental-strip-types --no-warnings=ExperimentalWarning --env-file-if-exists=.env.local src/cli.ts",
         "check:types": "tsc --noEmit",
-        "check:tests": "vitest run"
+        "check:tests": "vitest run",
+        "rehearse": "node --env-file=.env.local scripts/rehearse.mjs"
     },
     "dependencies": {
         "@hono/node-server": "2.1.11",
