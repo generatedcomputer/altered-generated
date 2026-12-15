@@ -15,8 +15,6 @@ pnpm shell   # builds, replaces /Applications/ALTERED (Generated).app, and opens
 
 It opens the app on this repository's editor at `http://localhost:5173/markdown`, live as files are saved, and serves it
 until Ctrl-C. Opened any other way (Spotlight, the Dock after quitting), the app loads the hosted editor instead.
-**Not hosted right now:** the old deploy went with the old Vercel account (D377), so that shows a failure screen (or a blank
-window, if the app still has the old site cached) until the editor is deployed again.
 
 The first run on a new machine needs the team id: `ALTERED_TEAM=<your team id> pnpm shell`. For the iPhone, or to
 debug, use Xcode:
