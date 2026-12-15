@@ -1,0 +1,114 @@
+import { z } from "zod"
+import { redis } from "../redis.ts"
+import { briefSchema, type WakeBrief } from "./store.ts"
+
+/**
+ * One phone call. Its id is a random secret handed to ElevenLabs when we dial and returned with
+ * every turn, so the conversation endpoint only talks on calls this server started itself.
+ */
+export const modeSchema = z.enum(["morning", "koa"])
+export type CallMode = z.infer<typeof modeSchema>
+
+export const lookupSchema = z.object({
+    question: z.string(),
+    startedAt: z.string(),
+    /** Absent while the search runs; null when it failed. */
+    answer: z.string().nullable().optional(),
+    /** True once the caller has brought it into the conversation. */
+    shared: z.boolean().default(false)
+})
+export type Lookup = z.infer<typeof lookupSchema> & { id: string }
+
+const requestSchema = z.object({
+    /** Why this call is happening, in words the caller can use. */
+    reason: z.string().default("scheduled"),
+    mode: modeSchema.default("morning"),
+    /** Ring again until he is up. On for mornings unless turned off. */
+    redial: z.boolean().optional(),
+    attempt: z.number().int().min(1).default(1)
+})
+export type CallRequest = z.infer<typeof requestSchema>
+export const parseCallRequest = (value: unknown): CallRequest => requestSchema.parse(value)
+
+export const wantsRedial = (request: CallRequest): boolean =>
+    request.redial ?? request.mode === "morning"
+
+export type CallSession = {
+    id: string
+    request: CallRequest
+    brief: WakeBrief
+    callSid: string | null
+    /** The plan he confirmed, once he is up. */
+    plan: string | null
+    /** True once the caller itself ended the call, or booked the next one. */
+    done: boolean
+    lookups: Lookup[]
+}
+
+const DAY_SECONDS = 24 * 60 * 60
+const LOOKUP = "lookup:"
+const key = (id: string) => `lab:wake-call:session:${id}`
+
+export const createSession = async (request: CallRequest, brief: WakeBrief): Promise<string> => {
+    const id = crypto.randomUUID()
+    await redis().hset(key(id), { request, brief })
+    await redis().expire(key(id), DAY_SECONDS)
+    return id
+}
+
+export const readSession = async (id: string): Promise<CallSession | null> => {
+    const stored = await redis().hgetall<Record<string, unknown>>(key(id))
+    if (stored === null) return null
+    return {
+        id,
+        request: requestSchema.parse(stored.request),
+        brief: briefSchema.parse(stored.brief),
+        callSid: typeof stored.callSid === "string" ? stored.callSid : null,
+        plan: stored.plan === undefined ? null : String(stored.plan),
+        done: stored.done !== undefined,
+        lookups: Object.entries(stored)
+            .filter(([field]) => field.startsWith(LOOKUP))
+            .map(([field, value]) => ({
+                id: field.slice(LOOKUP.length),
+                ...lookupSchema.parse(value)
+            }))
+            .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+    }
+}
+
+export const setCallSid = (id: string, callSid: string) => redis().hset(key(id), { callSid })
+export const setPlan = (id: string, plan: string) => redis().hset(key(id), { plan })
+export const setDone = (id: string) => redis().hset(key(id), { done: 1 })
+export const writeLookup = (sessionId: string, { id, ...lookup }: Lookup) =>
+    redis().hset(key(sessionId), { [`${LOOKUP}${id}`]: lookup })
+
+/** Searches that ended, with or without an answer, and that he has not heard about yet. */
+export const freshLookups = (session: Pick<CallSession, "lookups">, now: number): Lookup[] =>
+    session.lookups.filter(lookup => !lookup.shared && !isPending(lookup, now))
+
+/** A search that outlives this is treated as failed, so the caller never waits on a dead one. */
+const LOOKUP_LIMIT_MS = 75_000
+
+export const isPending = (lookup: Lookup, now: number): boolean =>
+    lookup.answer === undefined && now - Date.parse(lookup.startedAt) < LOOKUP_LIMIT_MS
+
+const STOP = "lab:wake-call:stop"
+
+/** Stops every redial chain that started before now. */
+export const stopRedials = () => redis().set(STOP, new Date().toISOString())
+export const readStop = () => redis().get<string>(STOP)
+
+/**
+ * What to do about a call that was placed. A hang-up, voicemail, or no answer all leave the call
+ * finished without a plan and without the caller having ended it, and all mean: ring again.
+ */
+export const afterCall = (
+    session: Pick<CallSession, "request" | "brief" | "plan" | "done">,
+    twilioStatus: string,
+    limits: { maxAttempts: number; stoppedAt: string | null }
+): "wait" | "stop" | "redial" => {
+    if (!wantsRedial(session.request) || session.done || session.plan !== null) return "stop"
+    if (limits.stoppedAt !== null && limits.stoppedAt > session.brief.at) return "stop"
+    if (["queued", "initiated", "ringing", "in-progress"].includes(twilioStatus)) return "wait"
+    return session.request.attempt >= limits.maxAttempts ? "stop" : "redial"
+}

@@ -14,7 +14,9 @@ const contentSchema = z.union([
 ])
 
 export const chatRequestSchema = z.object({
-    messages: z.array(z.object({ role: z.string(), content: contentSchema.optional() }).loose())
+    messages: z.array(z.object({ role: z.string(), content: contentSchema.optional() }).loose()),
+    /** What we attached when dialing. Absent on any call this server did not start. */
+    elevenlabs_extra_body: z.object({ session: z.string() }).loose().optional()
 })
 
 const textOf = (content: z.infer<typeof contentSchema> | undefined): string =>
@@ -43,7 +45,14 @@ const encoder = new TextEncoder()
  */
 export const toChatCompletionStream = <TOOLS extends ToolSet>(
     parts: AsyncIterable<TextStreamPart<TOOLS>>,
-    input: { model: string; forwardedTools: readonly string[]; startedAt?: number }
+    input: {
+        model: string
+        forwardedTools: readonly string[]
+        startedAt?: number
+        onForward?: (input: Record<string, unknown>) => Promise<unknown>
+        /** Runs once the turn has been written out, if it said anything. */
+        onSpoken?: () => Promise<unknown>
+    }
 ): ReadableStream<Uint8Array> => {
     const id = `chatcmpl-${crypto.randomUUID()}`
     const created = Math.floor(Date.now() / 1000)
@@ -76,7 +85,9 @@ export const toChatCompletionStream = <TOOLS extends ToolSet>(
                         finishReason = "tool_calls"
                         //  A turn with no words of its own speaks the tool's farewell, so a call
                         //  never ends on silence.
-                        const { message, ...args } = part.input as Record<string, unknown>
+                        const { message, outcome, ...args } = part.input as Record<string, unknown>
+                        //  Lets the caller note that the call is over before the hang-up goes out.
+                        await input.onForward?.({ outcome })
                         if (firstWordsMs === null && typeof message === "string") {
                             firstWordsMs = Date.now() - startedAt
                             controller.enqueue(chunk({ content: message }))
@@ -109,6 +120,7 @@ export const toChatCompletionStream = <TOOLS extends ToolSet>(
                 //  Mid-stream there is no status code left to set; end the turn cleanly and log it.
                 log("wake-call.turn-failed", { error: describeError(error) })
             }
+            if (firstWordsMs !== null) await input.onSpoken?.()
             log("wake-call.turn-done", {
                 firstWordsMs,
                 totalMs: Date.now() - startedAt,

@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { redis } from "../redis.ts"
-import { DEFAULT_PERSONA } from "./persona.ts"
+import { DEFAULT_KOA_PERSONA, DEFAULT_PERSONA } from "./persona.ts"
 
 /**
  * Everything a person may want to change about the wake call. It lives in Redis, so a deployed
@@ -13,6 +13,12 @@ export const configSchema = z.object({
     reasoning: z.enum(["none", "minimal", "low", "medium"]).default("minimal"),
     /** OpenRouter model id that plans each call before it is dialed. Slow is fine here. */
     briefModel: z.string().min(1).default("anthropic/claude-sonnet-5.5"),
+    /** OpenRouter model id that reads the knowledge base: the summary and questions asked on a call. */
+    researchModel: z.string().min(1).default("anthropic/claude-haiku-5.5"),
+    /** How many times a morning call rings before it gives up on him. */
+    maxAttempts: z.coerce.number().int().min(1).max(20).default(10),
+    /** Who answers in Koa mode, the general assistant. */
+    koaPersona: z.string().min(1).default(DEFAULT_KOA_PERSONA),
     /** IANA zone used to read and speak times. */
     timeZone: z.string().min(1),
     /** Who the caller is and how they talk. Public-safe; the default lives in persona.ts. */
@@ -38,6 +44,9 @@ export const DEFAULT_CONFIG: WakeConfig = {
     llmModel: "anthropic/claude-sonnet-5",
     reasoning: "none",
     briefModel: "anthropic/claude-sonnet-5.5",
+    researchModel: "anthropic/claude-haiku-5.5",
+    maxAttempts: 10,
+    koaPersona: DEFAULT_KOA_PERSONA,
     timeZone: "America/Edmonton",
     persona: DEFAULT_PERSONA,
     context: "",
@@ -78,7 +87,7 @@ export const writeConfig = async (config: WakeConfig): Promise<void> => {
 }
 
 /** The plan for one call, made just before it is dialed. */
-const briefSchema = z.object({
+export const briefSchema = z.object({
     at: z.string(),
     opener: z.string().min(1),
     mood: z.string(),
@@ -104,9 +113,9 @@ export const writeDigest = async (digest: KnowledgeDigest): Promise<void> => {
 
 const KEPT_BRIEFS = 20
 
-/** Saves a plan as the current one. Earlier plans are kept so later calls can avoid them. */
+/** Remembers a call's plan so later calls can avoid repeating it. */
 export const writeBrief = async (brief: WakeBrief): Promise<void> => {
-    await redis().lpush(KEYS.briefs, brief)
+    await redis().lpush(KEYS.briefs, { ...brief, knowledge: "" })
     await redis().ltrim(KEYS.briefs, 0, KEPT_BRIEFS - 1)
 }
 
@@ -154,6 +163,10 @@ export const claimDelivery = async (signature: string, messageId: string): Promi
     return first !== null
 }
 
+/** One ring back per half minute, however often the number is called. */
+export const claimIncoming = async (): Promise<boolean> =>
+    (await redis().set("lab:wake-call:incoming", 1, { nx: true, ex: 30 })) !== null
+
 export const releaseDelivery = async (messageId: string): Promise<void> => {
     await redis().del(KEYS.dialed(messageId))
 }
@@ -162,16 +175,9 @@ export const releaseDelivery = async (messageId: string): Promise<void> => {
 const wakeEntrySchema = z.object({ at: z.string(), plan: z.string() })
 export type WakeEntry = z.infer<typeof wakeEntrySchema>
 
-const SAME_CALL_MS = 30 * 60 * 1000
-
-/** Records his plan. A later version from the same call replaces the earlier one. */
+/** Records his plan once he is up. */
 export const recordWake = async (plan: string): Promise<void> => {
     const entry: WakeEntry = { at: new Date().toISOString(), plan }
-    const [latest] = await listWakes(1)
-    if (latest !== undefined && Date.now() - Date.parse(latest.at) < SAME_CALL_MS) {
-        await redis().lset(KEYS.wakeLog, 0, entry)
-        return
-    }
     await redis().lpush(KEYS.wakeLog, entry)
 }
 

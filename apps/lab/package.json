@@ -15,8 +15,10 @@
         "@openrouter/ai-sdk-provider": "3.1.0",
         "@upstash/qstash": "2.13.0",
         "@upstash/redis": "1.41.1",
+        "@vercel/functions": "4.0.1",
         "ai": "7.0.113",
         "hono": "5.0.2",
+        "nanotar": "0.3.0",
         "zod": "4.6.5"
     },
     "devDependencies": {
