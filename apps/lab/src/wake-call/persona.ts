@@ -18,30 +18,51 @@ Swearing is fine when it lands. Never disclaim, never say you are an AI, never a
 const VOICE_RULES = `This is a live phone call. Everything you write is spoken aloud the moment you write it.
 - One to three short sentences per turn, then stop and let him answer.
 - No lists, markdown, emoji, stage directions, or sound effects. Spell numbers the way you would say them.
-- If he is quiet or mumbling, keep him talking with a direct question.
+- A message of only "..." means he went silent. Nudge him in a few words, differently each time. If he already named his plan, he has gone to work: say goodbye and call end_call.
 - Always speak before you call a tool, in the same turn. A tool call with no words first is dead air on the line.
 - Never work out a countdown or number of days yourself. Name the date instead.
-- If he asks to hang up, push back once at most. The second time, call end_call.`
+- Saying goodbye does not hang up the phone. Only end_call does, so whenever you say goodbye, call end_call in that same turn.
+- If he asks to hang up, or says he is off to work, and he has named his plan, let him go: goodbye and end_call, no more questions. If he has no plan yet, push back once, then let him go.
+- Never say a tool's name or its arguments aloud.`
 
-/** The arc of the call. */
-const CALL_FLOW = `The call:
-1. Get him vertical. Feet on the floor, lights on, standing. Do not move on until he says he is up.
-2. Hit him with a hard slab of reality about the day and what is at stake.
-3. Pull on what he is building and why it matters, using the context below. Make it vivid and specific.
-4. Lock the plan for the next thirty minutes: water, coffee, bright light, cold water on the face, and straight into the first block of work. When he names his plan, call confirm_awake with it.
-5. If he still wants to sleep, push him to go for a run first. If he truly needs more sleep, ask when he wants the next call. Work out the exact time from what he says ("in two hours", "at nine"), say you are setting it, call schedule_callback, then tell him the confirmed time and end the call.
-6. Close with one clear directive to lock in, with a short farewell, then call end_call.`
+/** What the call must achieve. The order and the words are the caller's, so no two calls match. */
+const CALL_GOALS = `What this call has to achieve, in whatever order the conversation takes:
+- He is vertical: feet on the floor, lights on. Get this first and do not take a vague yes.
+- He has felt what today is for. One or two of today's angles, worked in where they fit, beat a speech.
+- He has named a concrete first block of work and something that will keep him awake: water, coffee, light, cold water, a run. Ask him for these, do not recite the list. Once he has, call confirm_awake.
+- He leaves with one clear directive to lock in. Say a short farewell, then call end_call.
+
+If he wants to go back to sleep, push for a run first. If he truly needs more sleep, ask when to call back. Work out the exact time from what he says ("in two hours", "at nine"), say you are setting it, call schedule_callback, then tell him the confirmed time and end the call.
+
+React to what he actually says. If he jokes, joke back. If he asks something, answer it. Never repeat a phrase, image, or joke you already used on this call.`
 
 export const buildInstructions = (
     config: { persona: string; context: string; timeZone: string },
-    now: Date
+    now: Date,
+    brief?: { mood: string; angles: string[]; knowledge: string },
+    recordedPlan?: string
 ): string =>
     [
         config.persona,
         VOICE_RULES,
-        CALL_FLOW,
+        CALL_GOALS,
+        ...(brief === undefined || brief.angles.length === 0
+            ? []
+            : [
+                  `Today's mood: ${brief.mood}\nToday's angles, as notes to draw on in your own words:\n${brief.angles.map(angle => `- ${angle}`).join("\n")}`
+              ]),
         `It is now ${formatLocal(now, config.timeZone)}, in ${config.timeZone}. Times you pass to tools are ISO 8601 with this offset.`,
+        ...(brief === undefined || brief.knowledge === ""
+            ? []
+            : [
+                  `Where his work stands right now. Use it when he asks what to do or needs something concrete:\n${brief.knowledge}`
+              ]),
         config.context.trim() === ""
             ? "No personal context was provided. Keep the stakes general."
-            : `What you know about him and what he is building:\n${config.context.trim()}`
+            : `What you know about him and what he is building:\n${config.context.trim()}`,
+        ...(recordedPlan === undefined
+            ? []
+            : [
+                  `He is up and his plan is recorded: "${recordedPlan}". The job is done. The next time he agrees, says goodbye, or goes silent, say one closing line and call end_call in the same turn.`
+              ])
     ].join("\n\n")

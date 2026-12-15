@@ -20,7 +20,8 @@
         "menubar": "node apps/shell/Tools/menubar.mjs",
         "tui": "pnpm --silent --filter @opus/thought-tui run start",
         "lab": "pnpm --silent --filter @opus/lab run cli",
-        "lab:dev": "pnpm --silent --filter @opus/lab run dev"
+        "lab:dev": "pnpm --silent --filter @opus/lab run dev",
+        "lab:rehearse": "pnpm --silent --filter @opus/lab run rehearse"
     },
     "devDependencies": {
         "@biomejs/biome": "2.5.8",

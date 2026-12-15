@@ -4,7 +4,7 @@ import { z } from "zod"
 import { requireEnv } from "../env.ts"
 import { scheduleCallback } from "./calls.ts"
 import { buildInstructions } from "./persona.ts"
-import { recordWake, type WakeConfig } from "./store.ts"
+import { recordWake, type WakeBrief, type WakeConfig } from "./store.ts"
 import { formatLocal, parseWhen } from "./time.ts"
 
 const DAY = 24 * 60 * 60 * 1000
@@ -76,13 +76,23 @@ const recordedAfterSpeaking: StopCondition<ReturnType<typeof wakeTools>> = ({ st
     )
 }
 
-export const createWakeAgent = (config: WakeConfig, now: Date) =>
+/**
+ * @param recordedPlan - The plan already recorded on this call. ElevenLabs sends back only what was
+ * said, not which tools ran, so without this the model records it again instead of hanging up.
+ */
+export const createWakeAgent = (
+    config: WakeConfig,
+    now: Date,
+    brief?: WakeBrief,
+    recordedPlan?: string
+) =>
     new ToolLoopAgent({
         model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(
             config.llmModel,
             { reasoning: { effort: config.reasoning } }
         ),
-        instructions: buildInstructions(config, now),
+        instructions: buildInstructions(config, now, brief, recordedPlan),
         tools: wakeTools(config, now),
+        ...(recordedPlan === undefined ? {} : { activeTools: ["schedule_callback", "end_call"] }),
         stopWhen: [isStepCount(5), hasToolCall("end_call"), recordedAfterSpeaking]
     })

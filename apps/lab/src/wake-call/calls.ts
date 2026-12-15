@@ -1,8 +1,9 @@
 import { Client } from "@upstash/qstash"
 import { publicUrl, requireEnv } from "../env.ts"
 import { log } from "../log.ts"
+import { prepareBrief } from "./brief.ts"
 import { startOutboundCall } from "./elevenlabs.ts"
-import { addPending, listPending, readResources, removePending } from "./store.ts"
+import { addPending, listPending, readConfig, readResources, removePending } from "./store.ts"
 
 /**
  * Placing and scheduling calls. The only number this feature ever dials is the operator's own,
@@ -15,9 +16,11 @@ export const placeCall = async (reason: string): Promise<{ conversationId: strin
     if (phoneNumberId === undefined)
         throw new Error("No phone number yet. Run: pnpm lab phone import")
 
+    const { opener } = await prepareBrief(await readConfig(), reason)
     const result = await startOutboundCall({
         agentId,
         phoneNumberId,
+        firstMessage: opener,
         to: requireEnv("OPERATOR_PHONE_NUMBER")
     })
     if (!result.success) throw new Error(`ElevenLabs refused the call: ${result.message}`)

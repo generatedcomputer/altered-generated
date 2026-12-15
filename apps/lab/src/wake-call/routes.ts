@@ -7,7 +7,14 @@ import { describeError, log } from "../log.ts"
 import { createWakeAgent } from "./agent.ts"
 import { dialPath, placeCall } from "./calls.ts"
 import { chatRequestSchema, toChatCompletionStream, toModelMessages } from "./openai-compat.ts"
-import { claimDelivery, readConfig, releaseDelivery, removePending } from "./store.ts"
+import {
+    claimDelivery,
+    listBriefs,
+    listWakes,
+    readConfig,
+    releaseDelivery,
+    removePending
+} from "./store.ts"
 
 export const wakeCall = new Hono()
 
@@ -37,12 +44,15 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
     }
 
     const startedAt = Date.now()
-    const config = await readConfig()
+    const [config, [brief], [wake]] = await Promise.all([readConfig(), listBriefs(1), listWakes(1)])
+    //  A plan recorded after this call was prepared belongs to this call.
+    const recordedPlan =
+        brief !== undefined && wake !== undefined && wake.at > brief.at ? wake.plan : undefined
     const configMs = Date.now() - startedAt
     const messages = toModelMessages(parsed.data.messages)
     log("wake-call.turn", { messages: messages.length, model: config.llmModel, configMs })
 
-    const result = await createWakeAgent(config, new Date()).stream({
+    const result = await createWakeAgent(config, new Date(), brief, recordedPlan).stream({
         messages,
         abortSignal: c.req.raw.signal
     })

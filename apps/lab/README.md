@@ -20,19 +20,40 @@ QStash (once or daily) -> POST /wake-call/dial -> ElevenLabs outbound call over 
   picks up a change on the next call.
 - The only number it ever dials is `OPERATOR_PHONE_NUMBER`.
 
+- Before dialing, the server reads the private knowledge base (summary cached by commit), then plans
+  a fresh opener and angles, so no two calls match and nothing slow happens on the line. If either
+  step fails the call still goes out.
+
 ### Commands
 
 ```
-pnpm lab config init | show | set <key> <value> | context <file>
-pnpm lab voices
-pnpm lab agent sync
-pnpm lab phone import
-pnpm lab call now | at <when> | daily <HH:mm> | list | cancel <id>
-pnpm lab log
-pnpm lab:dev
+pnpm lab call now                      ring now
+pnpm lab call now "go easy, I'm sick"  ring now, with a note that steers this one call
+pnpm lab call at "in 5m"               ring once, through the scheduler
+pnpm lab call at 2026-12-16T04:00      local time, or ISO with an offset
+pnpm lab call daily 04:00              ring every day
+pnpm lab call list | cancel <id>       see or cancel what is scheduled
+pnpm lab knowledge                     what the caller knows about the work today
+pnpm lab log                           recent wake confirmations
+pnpm lab:rehearse                      a spoken test with no phone, saved as a WAV in apps/lab
+
+pnpm lab config show
+pnpm lab config set llmModel <openrouter id>      then: config set reasoning none|minimal|low|medium
+pnpm lab config set voiceId <id>                  ids from: pnpm lab voices
+pnpm lab config set persona "<text>"
+pnpm lab config context context.local.md
 ```
 
-`<when>` is a local time (`2026-12-14T04:00`), an ISO time with an offset, or `in 2h 30m`.
+Config changes apply to the next call without a deploy. `call now` runs from this machine; scheduled
+calls run on the server and do not need it. `agent sync` and `phone import` are setup only.
+
+### Choosing a model
+
+Use one with thinking off: thinking adds 2 to 4 seconds of silence once a call gets going. Tested
+2026-12-14 on six situations, eight runs each, scoring the right tool call (save the plan, hang up,
+schedule a callback): Sonnet 5 46/48, Haiku 5.5 41/48 (once read its reasoning aloud), GPT-6.1 Terra
+37/48, GPT-5.4 mini 28/48 (forgets to hang up; once read JSON aloud). Sonnet 5.5, GLM 5.3 Flash, and
+Gemini 3.8 Flash cannot turn thinking off.
 
 ### Deployment
 

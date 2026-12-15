@@ -67,8 +67,18 @@ const agentBody = (config: WakeConfig, llmUrl: string, secretId: string) => ({
         },
         tts: { voice_id: config.voiceId, model_id: config.ttsModel },
         //  Off: a speculative turn runs our tools before he has finished speaking.
-        turn: { speculative_turn: false },
+        //  Tight: answer quickly, and stop waiting on a trailing sentence after 3 seconds.
+        turn: {
+            speculative_turn: false,
+            turn_eagerness: "eager",
+            turn_timeout: 3,
+            silence_end_call_timeout: 90
+        },
         conversation: { max_duration_seconds: 1800 }
+    },
+    //  Each call brings its own opening line.
+    platform_settings: {
+        overrides: { conversation_config_override: { agent: { first_message: true } } }
     }
 })
 
@@ -112,11 +122,23 @@ export const importTwilioNumber = (input: {
         enable_sms: false
     })
 
-export const startOutboundCall = (input: { agentId: string; phoneNumberId: string; to: string }) =>
+export const startOutboundCall = (input: {
+    agentId: string
+    phoneNumberId: string
+    to: string
+    firstMessage: string
+}) =>
     request<{ success: boolean; message: string; conversation_id?: string; callSid?: string }>(
         "POST",
         "/v1/convai/twilio/outbound-call",
-        { agent_id: input.agentId, agent_phone_number_id: input.phoneNumberId, to_number: input.to }
+        {
+            agent_id: input.agentId,
+            agent_phone_number_id: input.phoneNumberId,
+            to_number: input.to,
+            conversation_initiation_client_data: {
+                conversation_config_override: { agent: { first_message: input.firstMessage } }
+            }
+        }
     )
 
 export type Voice = {
