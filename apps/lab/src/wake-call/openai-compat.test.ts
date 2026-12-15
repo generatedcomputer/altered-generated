@@ -65,10 +65,23 @@ describe("toChatCompletionStream", () => {
                 type: "function",
                 function: {
                     name: "end_call",
-                    arguments: JSON.stringify({ reason: "done", message: "Go." })
+                    arguments: JSON.stringify({ reason: "done" })
                 }
             }
         ])
         expect(choices.at(-1).finish_reason).toBe("tool_calls")
+    })
+
+    it("keeps the farewell when nothing was said", async () => {
+        const choices = await collect([
+            {
+                type: "tool-call",
+                toolCallId: "b",
+                toolName: "end_call",
+                input: { reason: "done", message: "Go." }
+            }
+        ])
+        const [call] = choices.flatMap(choice => choice.delta.tool_calls ?? [])
+        expect(JSON.parse(call.function.arguments)).toEqual({ reason: "done", message: "Go." })
     })
 })

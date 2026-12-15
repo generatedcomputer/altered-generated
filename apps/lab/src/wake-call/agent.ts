@@ -51,7 +51,12 @@ const wakeTools = (config: WakeConfig, now: Date) => ({
     end_call: tool({
         description: "Hang up. Say the farewell as normal speech first, then call this.",
         inputSchema: z.object({
-            reason: z.string().describe("Why the call is ending, in three words or fewer.")
+            reason: z.string().describe("Why the call is ending, in three words or fewer."),
+            message: z
+                .string()
+                .describe(
+                    "The farewell, one short sentence. Spoken only if you said nothing this turn."
+                )
         }),
         //  Never produced here; declared so a tool without an executor still types as part of a ToolSet.
         outputSchema: z.string()

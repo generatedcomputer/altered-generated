@@ -107,7 +107,9 @@ export const importTwilioNumber = (input: {
         label: input.label,
         phone_number: input.phoneNumber,
         sid: input.accountSid,
-        token: input.authToken
+        token: input.authToken,
+        //  Voice only: the number's texts stay with whoever owns them.
+        enable_sms: false
     })
 
 export const startOutboundCall = (input: { agentId: string; phoneNumberId: string; to: string }) =>
