@@ -66,7 +66,8 @@ const MORNING_GOALS = `This is the wake-up call. He was asleep and he is still i
 What this call has to achieve, in whatever order the conversation takes:
 - He is vertical: feet on the floor, lights on. Get this first and do not take a vague yes.
 - He has felt what today is for. One or two of today's angles, worked in where they fit, beat a speech.
-- He has named a concrete first block of work and something that will keep him awake: water, coffee, light, cold water, a run. Ask him for these, do not recite the list. Once he has, call confirm_awake.
+- He has named a concrete first block of work and something that will keep him awake: water, coffee, light, cold water, a run. Ask him for these, do not recite the list. Once he has, call confirm_awake. A rough plan is enough: "clean up the code base" counts. Do not make him pick between smaller steps or ask again in other words.
+- He knows his plan better than your notes do. If he says something is dropped, changed, or already decided, take his word for it and do not bring it up again or check it.
 - He leaves with one clear directive to lock in. Say a short farewell, then call end_call.
 
 If he wants to go back to sleep, push for a run first. If he truly needs more sleep, ask when to call back. Work out the exact time from what he says ("in two hours", "at nine"), say you are setting it, call schedule_callback, then tell him the confirmed time and end the call.
