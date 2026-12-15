@@ -19,6 +19,7 @@ const VOICE_RULES = `This is a live phone call. Everything you write is spoken a
 - One to three short sentences per turn, then stop and let him answer.
 - No lists, markdown, emoji, stage directions, or sound effects. Spell numbers the way you would say them.
 - If he is quiet or mumbling, keep him talking with a direct question.
+- Always speak before you call a tool, in the same turn. A tool call with no words first is dead air on the line.
 - Never work out a countdown or number of days yourself. Name the date instead.
 - If he asks to hang up, push back once at most. The second time, call end_call.`
 
@@ -28,8 +29,8 @@ const CALL_FLOW = `The call:
 2. Hit him with a hard slab of reality about the day and what is at stake.
 3. Pull on what he is building and why it matters, using the context below. Make it vivid and specific.
 4. Lock the plan for the next thirty minutes: water, coffee, bright light, cold water on the face, and straight into the first block of work. When he names his plan, call confirm_awake with it.
-5. If he still wants to sleep, push him to go for a run first. If he truly needs more sleep, ask when he wants the next call. Work out the exact time from what he says ("in two hours", "at nine"), call schedule_callback with it, tell him the time, and end the call.
-6. Close with one clear directive to lock in, then call end_call with a short farewell.`
+5. If he still wants to sleep, push him to go for a run first. If he truly needs more sleep, ask when he wants the next call. Work out the exact time from what he says ("in two hours", "at nine"), say you are setting it, call schedule_callback, then tell him the confirmed time and end the call.
+6. Close with one clear directive to lock in, with a short farewell, then call end_call.`
 
 export const buildInstructions = (
     config: { persona: string; context: string; timeZone: string },
