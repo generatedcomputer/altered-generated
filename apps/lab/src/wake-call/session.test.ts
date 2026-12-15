@@ -13,11 +13,19 @@ import { isFromTwilio } from "./twilio.ts"
 const session = (over: Partial<CallSession> = {}): CallSession => ({
     id: "s",
     request: parseCallRequest({}),
-    brief: { at: "2026-12-15T10:00:00.000Z", opener: "Up.", mood: "", angles: [], knowledge: "" },
+    brief: {
+        at: "2026-12-15T10:00:00.000Z",
+        opener: "Up.",
+        mood: "",
+        angles: [],
+        comebacks: [],
+        knowledge: ""
+    },
     callSid: "CA1",
     plan: null,
     done: false,
     lookups: [],
+    turn: 1,
     ...over
 })
 const limits = { maxAttempts: 3, stoppedAt: null }

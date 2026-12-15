@@ -1,48 +1,97 @@
 import { Client } from "@upstash/qstash"
 import { publicUrl, requireEnv } from "../env.ts"
 import { log } from "../log.ts"
-import { prepareBrief } from "./brief.ts"
-import { startOutboundCall } from "./elevenlabs.ts"
+import { answerBrief, comebackBrief, prepareBrief } from "./brief.ts"
+import { registerCall } from "./elevenlabs.ts"
 import {
     afterCall,
     type CallRequest,
+    type CallSession,
+    claimRedial,
     createSession,
     readSession,
+    readSessionByCall,
     readStop,
+    releaseRedial,
     setCallSid,
     wantsRedial
 } from "./session.ts"
-import { addPending, listPending, readConfig, readResources, removePending } from "./store.ts"
-import { callStatus } from "./twilio.ts"
+import {
+    addPending,
+    listPending,
+    readConfig,
+    readResources,
+    removePending,
+    type WakeBrief
+} from "./store.ts"
+import { callStatus, dial, hangUp } from "./twilio.ts"
 
 /**
  * Placing and scheduling calls. The only number this feature ever dials is the operator's own,
  * read from the environment: no caller, tool, or schedule can choose a destination.
  */
 
-export const placeCall = async (
-    request: CallRequest
-): Promise<{ conversationId: string | null }> => {
-    const { agentId, phoneNumberId } = await readResources()
-    if (agentId === undefined) throw new Error("No ElevenLabs agent yet. Run: pnpm lab agent sync")
-    if (phoneNumberId === undefined)
-        throw new Error("No phone number yet. Run: pnpm lab phone import")
+export const answeredPath = "/wake-call/answered"
+export const machinePath = "/wake-call/machine"
+export const endedPath = "/wake-call/ended"
 
-    const brief = await prepareBrief(await readConfig(), request)
+const ring = async (request: CallRequest, brief: WakeBrief): Promise<string> => {
     const sessionId = await createSession(request, brief)
-    const result = await startOutboundCall({
-        agentId,
-        phoneNumberId,
-        firstMessage: brief.opener,
-        sessionId,
-        to: requireEnv("OPERATOR_PHONE_NUMBER")
+    const callSid = await dial({
+        from: requireEnv("TWILIO_PHONE_NUMBER"),
+        to: requireEnv("OPERATOR_PHONE_NUMBER"),
+        answeredUrl: `${publicUrl()}${answeredPath}`,
+        machineUrl: `${publicUrl()}${machinePath}`,
+        endedUrl: `${publicUrl()}${endedPath}`
     })
-    if (!result.success) throw new Error(`ElevenLabs refused the call: ${result.message}`)
-    log("wake-call.dialed", { ...request, conversationId: result.conversation_id ?? null })
-    if (result.callSid !== undefined) await setCallSid(sessionId, result.callSid)
+    await setCallSid(sessionId, callSid)
+    log("wake-call.dialed", { ...request, callSid })
     if (wantsRedial(request)) await scheduleCheck(sessionId)
-    return { conversationId: result.conversation_id ?? null }
+    return callSid
 }
+
+export const placeCall = async (request: CallRequest): Promise<string> =>
+    ring(request, await prepareBrief(await readConfig(), request))
+
+const agentId = async (): Promise<string> => {
+    const resources = await readResources()
+    if (resources.agentId === undefined)
+        throw new Error("No ElevenLabs agent yet. Run: pnpm lab agent sync")
+    return resources.agentId
+}
+
+/** He picked up a call we placed: returns what connects it to the voice agent. */
+export const connectCall = async (callSid: string): Promise<string> => {
+    const session = await readSessionByCall(callSid)
+    if (session === null) throw new Error(`No call session for ${callSid}`)
+    return registerCall({
+        agentId: await agentId(),
+        from: requireEnv("TWILIO_PHONE_NUMBER"),
+        to: requireEnv("OPERATOR_PHONE_NUMBER"),
+        direction: "outbound",
+        firstMessage: session.brief.opener,
+        sessionId: session.id
+    })
+}
+
+/** He rang us: Koa answers, with nothing slow in the way. */
+export const answerCall = async (callSid: string): Promise<string> => {
+    const request: CallRequest = { mode: "koa", reason: "he rang you", attempt: 1 }
+    const [brief, agent] = await Promise.all([answerBrief(), agentId()])
+    const sessionId = await createSession(request, brief)
+    await setCallSid(sessionId, callSid)
+    return registerCall({
+        agentId: agent,
+        from: requireEnv("OPERATOR_PHONE_NUMBER"),
+        to: requireEnv("TWILIO_PHONE_NUMBER"),
+        direction: "inbound",
+        firstMessage: brief.opener,
+        sessionId
+    })
+}
+
+/** A machine picked up: hang up before anything is left on it. The end of the call redials. */
+export const leaveMachine = (callSid: string): Promise<void> => hangUp(callSid)
 
 let qstash: Client | undefined
 const client = (): Client => {
@@ -65,26 +114,47 @@ const scheduleCheck = async (session: string): Promise<void> => {
     })
 }
 
-/** Looks at how a call went a minute later, and rings again if he is not up. */
+/** Decides what follows a call, and rings straight back if he is not up. */
+const settle = async (
+    session: CallSession,
+    status: string
+): Promise<"wait" | "stop" | "redial"> => {
+    const [config, stoppedAt] = await Promise.all([readConfig(), readStop()])
+    const next = afterCall(session, status, { maxAttempts: config.maxAttempts, stoppedAt })
+    const attempt = session.request.attempt + 1
+    log("wake-call.settled", { status, attempt: session.request.attempt, next })
+    //  Twilio's report and the safety check can both get here; only the first one rings.
+    if (next !== "redial" || !(await claimRedial(session.id))) return next
+    try {
+        await ring(
+            {
+                ...session.request,
+                attempt,
+                reason: `he is not up yet: he missed the last call, declined it, or hung up on you. This is attempt ${attempt}`
+            },
+            comebackBrief(session.brief, attempt)
+        )
+    } catch (error) {
+        await releaseRedial(session.id)
+        throw error
+    }
+    return next
+}
+
+/** Twilio says a call is over, however it ended. */
+export const endCall = async (callSid: string, status: string): Promise<void> => {
+    const session = await readSessionByCall(callSid)
+    if (session === null) throw new Error(`No call session for ${callSid}`)
+    await settle(session, status)
+}
+
+/** Looks in every minute, in case Twilio's report that the call ended never arrived. */
 export const checkCall = async (sessionId: string): Promise<void> => {
     const session = await readSession(sessionId)
     if (session === null) throw new Error(`No call session ${sessionId}`)
     if (session.callSid === null) throw new Error(`Call session ${sessionId} has no Twilio call`)
-    const [status, config, stoppedAt] = await Promise.all([
-        callStatus(session.callSid),
-        readConfig(),
-        readStop()
-    ])
-    const next = afterCall(session, status, { maxAttempts: config.maxAttempts, stoppedAt })
-    const { attempt } = session.request
-    log("wake-call.checked", { status, attempt, next })
-    if (next === "wait") await scheduleCheck(sessionId)
-    if (next === "redial")
-        await placeCall({
-            ...session.request,
-            attempt: attempt + 1,
-            reason: `he did not get up: the last call went unanswered or he hung up on you. This is attempt ${attempt + 1}`
-        })
+    if ((await settle(session, await callStatus(session.callSid))) === "wait")
+        await scheduleCheck(sessionId)
 }
 
 /** QStash calls the dial route at `at`. Retried deliveries are deduplicated by the route. */

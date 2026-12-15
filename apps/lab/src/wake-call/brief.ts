@@ -4,8 +4,9 @@ import { z } from "zod"
 import { requireEnv } from "../env.ts"
 import { describeError, log } from "../log.ts"
 import { loadKnowledge } from "./knowledge.ts"
+import { PLAIN_SPEECH } from "./persona.ts"
 import type { CallRequest } from "./session.ts"
-import { listBriefs, type WakeBrief, type WakeConfig, writeBrief } from "./store.ts"
+import { listBriefs, readDigest, type WakeBrief, type WakeConfig, writeBrief } from "./store.ts"
 import { formatLocal } from "./time.ts"
 
 /** Generous, because nobody is on the line yet; bounded, because the phone must still ring. */
@@ -16,8 +17,42 @@ const generatedSchema = z.object({
     mood: z.string().describe("The caller's mood today, in a few words."),
     angles: z
         .array(z.string())
-        .describe("Three different points to work into the call, as notes, not lines to read out.")
+        .describe("Three different points to work into the call, as notes, not lines to read out."),
+    comebacks: z
+        .array(z.string())
+        .describe(
+            "Five different opening lines for ringing him again after he missed, declined, or hung up on the last call. Short. Do not say which of those happened."
+        )
 })
+
+/** For when he rings us: no planning, so the phone is answered at once. */
+const GREETINGS = [
+    "Hey, what's up?",
+    "Hey man, what's going on?",
+    "Yo, what's up?",
+    "Hey. What's on your mind?"
+]
+
+export const answerBrief = async (): Promise<WakeBrief> => ({
+    at: new Date().toISOString(),
+    opener: GREETINGS[Math.floor(Math.random() * GREETINGS.length)] ?? "Hey.",
+    mood: "",
+    angles: [],
+    comebacks: [],
+    knowledge: (await readDigest())?.text ?? ""
+})
+
+const COMEBACKS = [
+    "Me again. Get up.",
+    "Still here. Feet on the floor.",
+    "I'm going to keep calling. Get up."
+]
+
+/** The same plan with a new first line. The time stays, so `call stop` covers the whole chain. */
+export const comebackBrief = (brief: WakeBrief, attempt: number): WakeBrief => {
+    const lines = brief.comebacks.length > 0 ? brief.comebacks : COMEBACKS
+    return { ...brief, opener: lines[(attempt - 2) % lines.length] ?? brief.opener }
+}
 
 /**
  * Plans one call before it is dialed, so no two sound the same and nothing slow happens on the
@@ -36,6 +71,7 @@ export const prepareBrief = async (
         opener: morning ? config.firstMessage : "Hey. What's on your mind?",
         mood: "",
         angles: [],
+        comebacks: [],
         knowledge
     }
     let brief = plain
@@ -47,7 +83,7 @@ export const prepareBrief = async (
             ),
             output: Output.object({ schema: generatedSchema }),
             abortSignal: AbortSignal.timeout(BRIEF_TIMEOUT_MS),
-            system: `You plan ${morning ? "a personal wake-up phone call" : "the start of an open phone conversation; the opener is a short, casual greeting and the angles are things worth raising if he has nothing in mind"}. The caller:\n\n${morning ? config.persona : config.koaPersona}\n\nWrite for the ear: no markdown, no emoji. Be specific to today. Use only facts given here, and never work out a number of days.`,
+            system: `You plan ${morning ? "a personal wake-up phone call" : "the start of an open phone conversation; the opener is a short, casual hello that says why you are calling if there is a reason, and the angles are things worth raising if he has nothing in mind. Do not mention the time of day or sleep"}. The caller:\n\n${morning ? config.persona : config.koaPersona}\n\n${PLAIN_SPEECH}\n\nWrite for the ear: no markdown, no emoji. Be specific to today. Use only facts given here, and never work out a number of days.`,
             prompt: [
                 `It is ${formatLocal(now, config.timeZone)}. Why this call is happening: ${reason}.`,
                 `About him:\n${config.context.trim() || "Nothing provided."}`,

@@ -1392,7 +1392,7 @@ const nodes = defineNodes([
         parent: "lab-wake-call",
         title: "Conversation loop",
         description:
-            "The custom LLM endpoint ElevenLabs calls each turn: a bearer-checked OpenAI-compatible route that runs a ToolLoopAgent (Sonnet 5 without thinking, through OpenRouter; configurable) with the caller persona, and streams speech-ready text back. Before dialing, a summary of the private knowledge base (cached by commit) and a fresh brief give each call its own opener and angles. Two modes share it: the morning call, and Koa, an open assistant. Tools: confirm he is up, search the knowledge base in the background and bring the answer back when it lands, schedule a call for a time he names, and end the call. It only talks on calls this server started.",
+            "The custom LLM endpoint ElevenLabs calls each turn: a bearer-checked OpenAI-compatible route that runs a ToolLoopAgent (Sonnet 5 without thinking, through OpenRouter; configurable) with the caller persona, and streams speech-ready text back. Before dialing, a summary of the private knowledge base (cached by commit) and a fresh brief give each call its own opener and angles. Two modes share it: the morning call, and Koa, an open assistant. Tools: confirm he is up, search the knowledge base in the background and speak the answer as soon as it lands, schedule a call for a time he names, and end the call. Both talk in plain, everyday words. It only talks on calls this server placed or answered.",
         sources: [
             "apps/lab/src/wake-call/agent.ts",
             "apps/lab/src/wake-call/session.ts",
@@ -1404,6 +1404,8 @@ const nodes = defineNodes([
             "apps/lab/src/wake-call/knowledge.test.ts",
             "apps/lab/src/wake-call/persona.ts",
             "apps/lab/src/wake-call/openai-compat.ts",
+            "apps/lab/src/wake-call/turn.ts",
+            "apps/lab/src/wake-call/turn.test.ts",
             "apps/lab/src/wake-call/openai-compat.test.ts",
             "apps/lab/src/wake-call/routes.ts"
         ],
@@ -1419,7 +1421,7 @@ const nodes = defineNodes([
         parent: "lab-wake-call",
         title: "Dialing and scheduling",
         description:
-            "Places the call through ElevenLabs' Twilio integration, only ever to the operator's own number, and schedules it with QStash: once at a time read in his zone, or daily on a UTC cron. The dial route verifies QStash signatures and never rings twice for one delivery. A morning call is checked a minute later and rings again until he is up. When he rings the number, it declines and rings him straight back in Koa mode.",
+            "Places the call on Twilio, only ever to the operator's own number, joins it to ElevenLabs when he picks up, and schedules it with QStash: once at a time read in his zone, or daily on a UTC cron. The dial route verifies QStash signatures and never rings twice for one delivery. Twilio reports when a machine answers, which is hung up on, and when a call ends, so a morning call rings straight back until he is up, up to fifteen times, with a check every minute as the safety net. When he rings the number, Koa answers; other numbers are declined. Every Twilio request is signature-checked.",
         sources: [
             "apps/lab/src/wake-call/calls.ts",
             "apps/lab/src/wake-call/twilio.ts",

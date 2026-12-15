@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
 import { requireEnv } from "../env.ts"
 
-/** The little Twilio this feature touches directly; ElevenLabs runs the calls themselves. */
+/** Twilio carries the calls. It tells our server when one is answered, by whom, and when it ends. */
 const twilio = async (path: string, form?: Record<string, string>): Promise<unknown> => {
     const sid = requireEnv("TWILIO_ACCOUNT_SID")
     const credentials = Buffer.from(`${sid}:${requireEnv("TWILIO_AUTH_TOKEN")}`).toString("base64")
@@ -9,12 +9,48 @@ const twilio = async (path: string, form?: Record<string, string>): Promise<unkn
         headers: { authorization: `Basic ${credentials}` },
         ...(form === undefined ? {} : { method: "POST", body: new URLSearchParams(form) })
     })
-    if (!response.ok) throw new Error(`Twilio request failed with ${response.status}`)
+    if (!response.ok) {
+        const { message } = (await response.json().catch(() => ({}))) as { message?: string }
+        throw new Error(`Twilio request failed with ${response.status}: ${message ?? "no detail"}`)
+    }
     return response.json()
+}
+
+/**
+ * Rings `to`. Twilio asks `answeredUrl` what to do once someone picks up, listens in the background
+ * for a voicemail greeting and reports it to `machineUrl`, and reports the end to `endedUrl`.
+ */
+export const dial = async (input: {
+    from: string
+    to: string
+    answeredUrl: string
+    machineUrl: string
+    endedUrl: string
+}): Promise<string> => {
+    const { sid } = (await twilio("Calls.json", {
+        From: input.from,
+        To: input.to,
+        Url: input.answeredUrl,
+        StatusCallback: input.endedUrl,
+        StatusCallbackEvent: "completed",
+        //  In the background, so he hears the caller the moment he picks up.
+        MachineDetection: "Enable",
+        AsyncAmd: "true",
+        AsyncAmdStatusCallback: input.machineUrl,
+        //  A greeting starts quickly and runs on. Someone who lets the opening line play, then
+        //  answers with a full sentence, must not be mistaken for one and hung up on.
+        MachineDetectionSilenceTimeout: "3000",
+        MachineDetectionSpeechThreshold: "3500"
+    })) as { sid: string }
+    return sid
 }
 
 export const callStatus = async (callSid: string): Promise<string> =>
     ((await twilio(`Calls/${encodeURIComponent(callSid)}.json`)) as { status: string }).status
+
+export const hangUp = async (callSid: string): Promise<void> => {
+    await twilio(`Calls/${encodeURIComponent(callSid)}.json`, { Status: "completed" })
+}
 
 /** Sends incoming calls on our number to `url`. Outgoing calls and texts are not affected. */
 export const routeIncomingCalls = async (phoneNumber: string, url: string): Promise<void> => {

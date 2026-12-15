@@ -15,17 +15,21 @@ const stored = await (
     })
 ).json()
 const agent = JSON.parse(stored.result).agentId
-const RATE = 16000,
+const RATE = 8000,
     ME = "iP95p4xoKVk53GoZ742B"
+//  Both sides use the telephone's format, 8 kHz mu-law, where 0xff is silence.
+const fromUlaw = byte => {
+    const u = ~byte & 0xff
+    const size = ((((u & 0x0f) << 3) + 0x84) << ((u >> 4) & 7)) - 0x84
+    return u & 0x80 ? -size : size
+}
 const koa = process.argv.includes("koa")
 //  null is a turn he stays silent on.
 const lines = koa
     ? [
           "Hey. I've got a question for you. What were the biggest aha moments I had while figuring out ALTERED? The ones I could build marketing on.",
-          "Cool. While you look, what should I work on tomorrow morning?",
-          null,
-          null,
-          "That's really good. Alright, that's all I needed. Talk later."
+          "Cool, cool. What do you think is the main thing people would get out of it?",
+          "Gotcha. Alright, that's all I needed. Talk later."
       ]
     : [
           "Ugh. What time is it? I barely slept, man.",
@@ -43,7 +47,7 @@ for (const text of lines) {
         continue
     }
     const r = await fetch(
-        `https://api.elevenlabs.io/v1/text-to-speech/${ME}?output_format=pcm_16000`,
+        `https://api.elevenlabs.io/v1/text-to-speech/${ME}?output_format=ulaw_8000`,
         {
             method: "POST",
             headers: { ...KEY, "content-type": "application/json" },
@@ -94,10 +98,10 @@ ws.onopen = () => {
                 turn++
                 armed = true
             }
-            const frame = Buffer.alloc(3200)
+            const frame = Buffer.alloc(800, 0xff)
             if (current) {
-                current.copy(frame, 0, offset, offset + 3200)
-                offset += 3200
+                current.copy(frame, 0, offset, offset + 800)
+                offset += 800
                 if (offset >= current.length) {
                     current = null
                     spokeEnd = now()
@@ -118,7 +122,7 @@ ws.onmessage = e => {
             spokeEnd = null
         }
         tracks.push([at, b])
-        playEnd = at + (b.length / 2 / RATE) * 1000
+        playEnd = at + (b.length / RATE) * 1000
         armed = false
     } else if (m.type === "agent_response")
         print(`[${(now() / 1000).toFixed(1)}s] AGENT: ${m.agent_response_event.agent_response}`)
@@ -130,13 +134,13 @@ ws.onmessage = e => {
     } else print("  ", m.type, JSON.stringify(m).slice(0, 220))
 }
 const finish = () => {
-    const end = (Math.max(...tracks.map(([a, b]) => (a * RATE) / 1000 + b.length / 2)) + RATE) | 0,
+    const end = (Math.max(...tracks.map(([a, b]) => (a * RATE) / 1000 + b.length)) + RATE) | 0,
         mix = new Int16Array(end)
     for (const [a, b] of tracks) {
         const o = ((a * RATE) / 1000) | 0
-        for (let i = 0; i < b.length >> 1; i++)
+        for (let i = 0; i < b.length; i++)
             if (o + i < end)
-                mix[o + i] = Math.max(-32768, Math.min(32767, mix[o + i] + b.readInt16LE(i * 2)))
+                mix[o + i] = Math.max(-32768, Math.min(32767, mix[o + i] + fromUlaw(b[i])))
     }
     const h = Buffer.alloc(44)
     h.write("RIFF")

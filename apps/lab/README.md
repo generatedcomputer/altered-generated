@@ -10,27 +10,30 @@ A phone call that gets you out of bed, and a second mode, Koa: the same voice as
 
 - **morning** (default): wakes you, gets a plan, rings again until you are up.
 - **koa**: open conversation, no script, no ringing again. `--koa` on any call, or ring the number
-  yourself: it declines and calls you straight back.
+  yourself and it picks up.
 
 ```
-QStash (once or daily) -> POST /wake-call/dial -> ElevenLabs outbound call over Twilio -> your phone
+QStash (once or daily) -> POST /wake-call/dial -> Twilio -> your phone
+      you pick up, or you ring us: Twilio -> /wake-call/answered or /incoming -> joined to ElevenLabs
                                   each turn: ElevenLabs -> POST /wake-call/llm -> ToolLoopAgent -> speech
 ```
 
-- ElevenLabs Agents handles speech-to-text, turn-taking, interruptions, text-to-speech, and the
-  Twilio leg. The agent's LLM is set to "custom LLM", pointing at this server, so the conversation
+- ElevenLabs Agents handles speech-to-text, turn-taking, interruptions, and text-to-speech. Our server
+  places and answers the calls on Twilio itself and joins each one to ElevenLabs. The agent's LLM is set to "custom LLM", pointing at this server, so the conversation
   is our own AI SDK loop.
 - Config (model, how long it may think, time zone, persona, private context, voice) lives in Redis, so a deployed server
   picks up a change on the next call.
 - The only number it ever dials is `OPERATOR_PHONE_NUMBER`, and it only talks on calls it started: each
-  carries a random session id, and a turn without one is refused. An incoming call is never answered,
-  because caller id can be faked; it only triggers a call to the real phone.
-- **Ringing again:** a minute after dialing, the server asks Twilio how the call went. Unless he
-  confirmed a plan, booked a callback, or the caller itself said goodbye, it rings again, up to
-  `maxAttempts` (10). That covers no answer, a decline, voicemail, and hanging up.
+  carries a random session id, and a turn without one is refused. An incoming call is answered only
+  from that number. Caller id can be faked; the owner accepted that risk for his own line (D380).
+- **Ringing again:** Twilio reports the moment a call ends. Unless he confirmed a plan, booked a
+  callback, or the caller itself said goodbye, it rings straight back, up to `maxAttempts` (15). That
+  covers no answer, a decline, voicemail, and hanging up. A check every minute is the safety net.
+- **Voicemail:** Twilio listens for a greeting in the background and the server hangs up on a machine.
+- **Limits:** it checks in after 15 seconds of quiet, hangs up after 90, and a call can run 30 minutes.
 - **Searching mid-call:** `look_up` starts a second agent (Haiku 5.5, its own context) over the whole
-  knowledge base held in memory, and returns at once. The next turn after it finishes brings the answer
-  in. If he waits in silence, his silent turn is held open up to 10 seconds so the caller can jump in.
+  knowledge base held in memory, and returns at once. The turn stays open and the answer is spoken as
+  soon as it lands, with a short update every 15 seconds. If he talks meanwhile, a newer turn takes over.
 
 - Before dialing, the server reads the private knowledge base (summary cached by commit), then plans
   a fresh opener and angles, so no two calls match and nothing slow happens on the line. If either
@@ -56,14 +59,15 @@ pnpm lab:rehearse                      a spoken test with no phone, saved as a W
 
 pnpm lab config show
 pnpm lab config set llmModel <openrouter id>      then: config set reasoning none|minimal|low|medium
-pnpm lab config set maxAttempts 10                how often a morning call rings
+pnpm lab config set maxAttempts 15                how often a morning call rings
 pnpm lab config set voiceId <id>                  ids from: pnpm lab voices
-pnpm lab config set persona "<text>"
+pnpm lab config set persona "<text>"               and koaPersona
+pnpm lab config reset persona                     back to the default in persona.ts
 pnpm lab config context context.local.md
 ```
 
 Config changes apply to the next call without a deploy. `call now` runs from this machine; scheduled
-calls run on the server and do not need it. `agent sync`, `phone import`, and `phone answer` are setup only.
+calls run on the server and do not need it. `agent sync` and `phone answer` are setup only.
 
 ### Choosing a model
 
@@ -91,8 +95,8 @@ The root `.vercelignore` keeps private local files out of the upload.
 1. Copy `.env.example` to `.env.local` and fill it in; set the same values on the Vercel project.
 2. `pnpm lab config init`, then `pnpm lab config context context.local.md` (git ignores that file;
    the path is relative to `apps/lab`).
-3. `pnpm lab agent sync` creates the ElevenLabs agent; `pnpm lab phone import` hands it the Twilio
-   number, and `pnpm lab phone answer` then points incoming calls at us.
+3. `pnpm lab agent sync` creates the ElevenLabs agent; `pnpm lab phone answer` points the Twilio
+   number's incoming calls at us.
 4. `pnpm lab call now`.
 
 To test a local server instead, run `pnpm lab:dev` behind a tunnel, set `LAB_PUBLIC_URL` to the

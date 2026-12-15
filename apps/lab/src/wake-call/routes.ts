@@ -6,25 +6,25 @@ import { z } from "zod"
 import { publicUrl, requireEnv } from "../env.ts"
 import { describeError, log } from "../log.ts"
 import { createCallAgent } from "./agent.ts"
-import { checkCall, checkPath, dialPath, placeCall } from "./calls.ts"
+import {
+    answerCall,
+    answeredPath,
+    checkCall,
+    checkPath,
+    connectCall,
+    dialPath,
+    endCall,
+    endedPath,
+    leaveMachine,
+    machinePath,
+    placeCall
+} from "./calls.ts"
+import { loadKnowledge } from "./knowledge.ts"
 import { chatRequestSchema, toChatCompletionStream, toModelMessages } from "./openai-compat.ts"
 import { describeFresh } from "./persona.ts"
-import {
-    type CallSession,
-    freshLookups,
-    isPending,
-    parseCallRequest,
-    readSession,
-    setDone,
-    writeLookup
-} from "./session.ts"
-import {
-    claimDelivery,
-    claimIncoming,
-    readConfig,
-    releaseDelivery,
-    removePending
-} from "./store.ts"
+import { beginTurn, parseCallRequest, readSession, setDone, writeLookup } from "./session.ts"
+import { claimDelivery, readConfig, releaseDelivery, removePending } from "./store.ts"
+import { speakTurn } from "./turn.ts"
 import { isFromTwilio } from "./twilio.ts"
 
 export const wakeCall = new Hono()
@@ -54,50 +54,51 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
 
     const startedAt = Date.now()
     const sessionId = parsed.data.elevenlabs_extra_body?.session
-    const [config, found] = await Promise.all([
+    const [config, session] = await Promise.all([
         readConfig(),
         sessionId === undefined ? null : readSession(sessionId)
     ])
-    if (found === null) {
+    if (session === null) {
         //  Someone reached the voice agent without us dialing. Say nothing about him, and hang up.
         log("wake-call.turn-without-session")
         return c.json({ error: "unknown call" }, 403)
     }
-    const configMs = Date.now() - startedAt
+    const turn = await beginTurn(session.id)
     const messages = toModelMessages(parsed.data.messages)
-    const session = isSilence(parsed.data.messages.at(-1)?.content)
-        ? await waitForLookup(found, c.req.raw.signal)
-        : found
-    const fresh = freshLookups(session, Date.now())
-    const last = messages.at(-1)
-    if (fresh.length > 0 && last?.role === "user")
-        last.content = `${String(last.content)}\n\n${describeFresh(fresh)}`
-    const heldMs = Date.now() - startedAt - configMs
+    const silent = isSilence(messages.at(-1)?.content)
     log("wake-call.turn", {
         mode: session.request.mode,
+        turn,
+        silent,
         messages: messages.length,
-        freshLookups: fresh.length,
         model: config.llmModel,
-        configMs,
-        heldMs
+        setupMs: Date.now() - startedAt
     })
+    const { signal } = c.req.raw
 
-    const result = await createCallAgent(config, new Date(), session).stream({
+    const parts = speakTurn({
+        session,
+        turn,
         messages,
-        abortSignal: c.req.raw.signal
+        signal,
+        stream: async (current, prompt) =>
+            (
+                await createCallAgent(config, new Date(), current, { silent }).stream({
+                    messages: prompt,
+                    abortSignal: signal
+                })
+            ).stream,
+        reload: () => readSession(session.id),
+        describeFresh,
+        markShared: lookups =>
+            Promise.all(lookups.map(lookup => writeLookup(session.id, { ...lookup, shared: true })))
     })
 
     return new Response(
-        toChatCompletionStream(result.stream, {
+        toChatCompletionStream(parts, {
             model: config.llmModel,
             forwardedTools: ["end_call"],
             startedAt,
-            onSpoken: async () => {
-                //  A turn he talked over was dropped, so the result is still news next time.
-                if (c.req.raw.signal.aborted) return
-                for (const lookup of fresh)
-                    await writeLookup(session.id, { ...lookup, shared: true })
-            },
             onForward: async ({ outcome }) => {
                 if (outcome !== "voicemail") await setDone(session.id)
             }
@@ -109,28 +110,6 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
 /** ElevenLabs sends "..." as his turn when he has said nothing for the turn timeout. */
 const isSilence = (content: unknown): boolean =>
     typeof content === "string" && /^[.\u2026\s]*$/.test(content)
-
-/** Under ElevenLabs' 15 second limit for a first word, with room for the model to start. */
-const HOLD_MS = 10_000
-const POLL_MS = 500
-
-/**
- * While he waits quietly for a search, his silent turn is held open until the answer lands, so the
- * caller jumps in with it by itself. If he speaks meanwhile, ElevenLabs drops this turn.
- */
-const waitForLookup = async (session: CallSession, signal: AbortSignal): Promise<CallSession> => {
-    const until = Date.now() + HOLD_MS
-    let current = session
-    while (
-        !signal.aborted &&
-        Date.now() < until &&
-        current.lookups.some(lookup => isPending(lookup, Date.now()))
-    ) {
-        await new Promise(resolve => setTimeout(resolve, POLL_MS))
-        current = (await readSession(session.id)) ?? current
-    }
-    return current
-}
 
 let receiver: Receiver | undefined
 
@@ -180,36 +159,55 @@ onQstash(checkPath, async body => {
     await checkCall(z.object({ session: z.string() }).parse(body).session)
 })
 
+/** A request from Twilio, with its signature checked before anything in it is believed. */
+const onTwilio = (path: string, run: (form: Record<string, string>) => Promise<string | null>) =>
+    wakeCall.post(path.replace(/^\/wake-call/, ""), async c => {
+        const form = Object.fromEntries(new URLSearchParams(await c.req.text()))
+        if (!isFromTwilio(c.req.header("x-twilio-signature"), `${publicUrl()}${path}`, form)) {
+            log("wake-call.twilio-unsigned", { path })
+            return c.json({ error: "invalid signature" }, 401)
+        }
+        try {
+            const twiml = await run(form)
+            return twiml === null
+                ? c.body(null, 204)
+                : c.body(twiml, 200, { "content-type": "text/xml" })
+        } catch (error) {
+            log("wake-call.twilio-failed", { path, error: describeError(error) })
+            return c.json({ error: "failed" }, 500)
+        }
+    })
+
+const callReport = z.object({ CallSid: z.string() })
+
+onTwilio(answeredPath, async form => connectCall(callReport.parse(form).CallSid))
+
+onTwilio(machinePath, async form => {
+    const { CallSid, AnsweredBy } = callReport.extend({ AnsweredBy: z.string() }).parse(form)
+    log("wake-call.answered-by", { callSid: CallSid, answeredBy: AnsweredBy })
+    if (AnsweredBy.startsWith("machine") || AnsweredBy === "fax") await leaveMachine(CallSid)
+    return null
+})
+
+onTwilio(endedPath, async form => {
+    const { CallSid, CallStatus } = callReport.extend({ CallStatus: z.string() }).parse(form)
+    await endCall(CallSid, CallStatus)
+    return null
+})
+
 /**
- * He rings our number, we decline, and ring him straight back. Caller id can be faked, so it only
- * ever causes a call to his real phone; nobody who fakes it gets to talk to the assistant.
+ * He rings our number and Koa picks up. Only his number gets through. Caller id can be faked, and
+ * he has accepted that risk for his own line.
  */
 export const incomingPath = "/wake-call/incoming"
 
-wakeCall.post("/incoming", async c => {
-    const form = Object.fromEntries(new URLSearchParams(await c.req.text()))
-    if (!isFromTwilio(c.req.header("x-twilio-signature"), `${publicUrl()}${incomingPath}`, form)) {
-        log("wake-call.incoming-unsigned")
-        return c.json({ error: "invalid signature" }, 401)
-    }
+onTwilio(incomingPath, async form => {
     const known = form.From === requireEnv("OPERATOR_PHONE_NUMBER")
-    const ring = known && (await claimIncoming())
-    log("wake-call.incoming", { known, ring })
-    if (ring)
-        waitUntil(
-            placeCall({
-                mode: "koa",
-                reason: "he just rang you, and you are ringing him straight back",
-                attempt: 1
-            }).catch((error: unknown) =>
-                log("wake-call.incoming-failed", { error: describeError(error) })
-            )
-        )
-    return c.body(
-        '<?xml version="1.0" encoding="UTF-8"?><Response><Reject reason="busy"/></Response>',
-        200,
-        {
-            "content-type": "text/xml"
-        }
-    )
+    log("wake-call.incoming", { known, verified: form.StirVerstat ?? null })
+    if (!known)
+        return '<?xml version="1.0" encoding="UTF-8"?><Response><Reject reason="busy"/></Response>'
+    const twiml = await answerCall(callReport.parse(form).CallSid)
+    //  This call uses the last summary of his work; refresh it for the next one.
+    waitUntil(readConfig().then(loadKnowledge))
+    return twiml
 })
