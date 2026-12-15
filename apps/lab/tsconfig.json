@@ -1,8 +1,11 @@
 {
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
+        //  DOM supplies the fetch types (Request.signal) that Vercel's build does not get from Node's.
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
         "types": ["node"],
-        "allowImportingTsExtensions": true
+        //  Node runs the .ts imports as written; Vercel compiles, and this turns them into .js.
+        "rewriteRelativeImportExtensions": true
     },
     "include": ["src/**/*.ts"]
 }

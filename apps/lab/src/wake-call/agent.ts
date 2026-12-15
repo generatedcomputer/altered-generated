@@ -2,7 +2,7 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider"
 import { hasToolCall, isStepCount, ToolLoopAgent, tool } from "ai"
 import { z } from "zod"
 import { requireEnv } from "../env.ts"
-import { scheduleOnce } from "./calls.ts"
+import { scheduleCallback } from "./calls.ts"
 import { buildInstructions } from "./persona.ts"
 import { recordWake, type WakeConfig } from "./store.ts"
 import { formatLocal, parseWhen } from "./time.ts"
@@ -44,7 +44,7 @@ const wakeTools = (config: WakeConfig, now: Date) => ({
             if (delta <= 0)
                 return `That time is in the past. It is ${formatLocal(now, config.timeZone)}.`
             if (delta > DAY) return "That is more than a day away. Pick a time within the next day."
-            await scheduleOnce(when, `callback: ${reason}`)
+            await scheduleCallback(when, reason)
             return `Scheduled for ${formatLocal(when, config.timeZone)}.`
         }
     }),
@@ -61,7 +61,11 @@ const wakeTools = (config: WakeConfig, now: Date) => ({
 
 export const createWakeAgent = (config: WakeConfig, now: Date) =>
     new ToolLoopAgent({
-        model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(config.llmModel),
+        //  Low effort: on a call, default reasoning adds over a second of silence before each reply.
+        model: createOpenRouter({ apiKey: requireEnv("OPENROUTER_API_KEY") }).chat(
+            config.llmModel,
+            { reasoning: { effort: "low" } }
+        ),
         instructions: buildInstructions(config, now),
         tools: wakeTools(config, now),
         stopWhen: [isStepCount(5), hasToolCall("end_call")]

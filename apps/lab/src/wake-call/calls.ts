@@ -81,3 +81,15 @@ export const cancel = async (id: string): Promise<"once" | "daily"> => {
     }
     throw new Error(`No scheduled wake call with id ${id}. Run: pnpm lab call list`)
 }
+
+const CALLBACK = "callback: "
+
+/** Schedules the callback he asked for. A new one replaces any earlier one, so only one waits. */
+export const scheduleCallback = async (at: Date, reason: string): Promise<void> => {
+    const now = new Date().toISOString()
+    const earlier = (await listPending()).filter(
+        call => call.reason.startsWith(CALLBACK) && call.at > now
+    )
+    await scheduleOnce(at, `${CALLBACK}${reason}`)
+    for (const call of earlier) await cancel(call.messageId)
+}
