@@ -59,6 +59,14 @@ export const createSession = async (request: CallRequest, brief: WakeBrief): Pro
     return id
 }
 
+/**
+ * The caller booked the next call, or its goodbye was the last thing said. If he talked over the
+ * goodbye the call carried on, so a later turn cancels it.
+ */
+export const isDone = (stored: Record<string, unknown>): boolean =>
+    stored.done !== undefined ||
+    (stored.goodbyeTurn !== undefined && Number(stored.goodbyeTurn) === Number(stored.turn ?? 0))
+
 export const readSession = async (id: string): Promise<CallSession | null> => {
     const stored = await redis().hgetall<Record<string, unknown>>(key(id))
     if (stored === null) return null
@@ -68,7 +76,7 @@ export const readSession = async (id: string): Promise<CallSession | null> => {
         brief: briefSchema.parse(stored.brief),
         callSid: typeof stored.callSid === "string" ? stored.callSid : null,
         plan: stored.plan === undefined ? null : String(stored.plan),
-        done: stored.done !== undefined,
+        done: isDone(stored),
         turn: Number(stored.turn ?? 0),
         lookups: Object.entries(stored)
             .filter(([field]) => field.startsWith(LOOKUP))
@@ -101,6 +109,8 @@ export const releaseRedial = (id: string) => redis().hdel(key(id), "redialed")
 
 export const setPlan = (id: string, plan: string) => redis().hset(key(id), { plan })
 export const setDone = (id: string) => redis().hset(key(id), { done: 1 })
+export const setGoodbye = (id: string, turn: number) =>
+    redis().hset(key(id), { goodbyeTurn: turn })
 export const writeLookup = (sessionId: string, { id, ...lookup }: Lookup) =>
     redis().hset(key(sessionId), { [`${LOOKUP}${id}`]: lookup })
 
