@@ -74,6 +74,10 @@ export const toChatCompletionStream = <TOOLS extends ToolSet>(
                         log("wake-call.tool-call", { tool: part.toolName })
                         if (!input.forwardedTools.includes(part.toolName)) continue
                         finishReason = "tool_calls"
+                        //  ElevenLabs speaks `message` before hanging up. It is the fallback for a
+                        //  turn with no words; after spoken text it would be a second goodbye.
+                        const { message, ...args } = part.input as Record<string, unknown>
+                        const spoken = firstWordsMs !== null || message === undefined
                         controller.enqueue(
                             chunk({
                                 tool_calls: [
@@ -83,7 +87,9 @@ export const toChatCompletionStream = <TOOLS extends ToolSet>(
                                         type: "function",
                                         function: {
                                             name: part.toolName,
-                                            arguments: JSON.stringify(part.input)
+                                            arguments: JSON.stringify(
+                                                spoken ? args : { ...args, message }
+                                            )
                                         }
                                     }
                                 ]

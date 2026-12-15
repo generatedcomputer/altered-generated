@@ -31,8 +31,10 @@ export type WakeConfig = z.infer<typeof configSchema>
 export const AGENT_KEYS = ["voiceId", "ttsModel", "firstMessage", "llmModel"] as const
 
 export const DEFAULT_CONFIG: WakeConfig = {
-    llmModel: "anthropic/claude-sonnet-5.5",
-    reasoning: "minimal",
+    //  Measured on the real prompt: thinking models pause 2 to 4 seconds once a call gets going;
+    //  with thinking off the first words come in about half a second at any length.
+    llmModel: "openai/gpt-5.4-mini",
+    reasoning: "none",
     timeZone: "America/Edmonton",
     persona: DEFAULT_PERSONA,
     context: "",
@@ -119,8 +121,17 @@ export const releaseDelivery = async (messageId: string): Promise<void> => {
 const wakeEntrySchema = z.object({ at: z.string(), plan: z.string() })
 export type WakeEntry = z.infer<typeof wakeEntrySchema>
 
+const SAME_CALL_MS = 30 * 60 * 1000
+
+/** Records his plan. A later version from the same call replaces the earlier one. */
 export const recordWake = async (plan: string): Promise<void> => {
-    await redis().lpush(KEYS.wakeLog, { at: new Date().toISOString(), plan })
+    const entry: WakeEntry = { at: new Date().toISOString(), plan }
+    const [latest] = await listWakes(1)
+    if (latest !== undefined && Date.now() - Date.parse(latest.at) < SAME_CALL_MS) {
+        await redis().lset(KEYS.wakeLog, 0, entry)
+        return
+    }
+    await redis().lpush(KEYS.wakeLog, entry)
 }
 
 export const listWakes = async (count: number): Promise<WakeEntry[]> =>
