@@ -1,17 +1,23 @@
 /// <reference types="vitest/config" />
+import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
+
+/** Every page besides the classic editor at `/`, by its path. Each has an HTML file of that name. */
+const PAGES = ["grid", "markdown"]
 
 /**
  * `/grid` serves grid.html in dev and preview, as `cleanUrls` in vercel.json does on Vercel, and
  * as the service worker's precache does offline (Workbox tries `/grid.html` for `/grid`).
  */
-const gridRoute = (): Plugin => {
-    const rewrite = (url: string | undefined) =>
-        url === "/grid" || url?.startsWith("/grid?") ? url.replace("/grid", "/grid.html") : url
+const pageRoutes = (): Plugin => {
+    const rewrite = (url: string | undefined) => {
+        const page = PAGES.find(name => url === `/${name}` || url?.startsWith(`/${name}?`))
+        return page ? url?.replace(`/${page}`, `/${page}.html`) : url
+    }
     return {
-        name: "grid-route",
+        name: "page-routes",
         configureServer: server => {
             server.middlewares.use((req, _res, next) => {
                 req.url = rewrite(req.url)
@@ -34,8 +40,9 @@ const gridRoute = (): Plugin => {
  */
 export default defineConfig({
     plugins: [
-        gridRoute(),
+        pageRoutes(),
         react(),
+        tailwindcss(),
         VitePWA({
             registerType: "autoUpdate",
             //  Vercel deployment protection gates the site; without credentials the browser
@@ -64,13 +71,12 @@ export default defineConfig({
             workbox: { globPatterns: ["**/*.{js,css,html,svg,png,woff2}"] }
         })
     ],
-    //  Two pages, one deploy and one service worker: the classic editor at / and the grid at
-    //  /grid (D176).
+    //  One deploy and one service worker for every page: the classic editor at / and PAGES.
     build: {
         rolldownOptions: {
             input: {
                 main: "index.html",
-                grid: "grid.html"
+                ...Object.fromEntries(PAGES.map(page => [page, `${page}.html`]))
             }
         }
     },

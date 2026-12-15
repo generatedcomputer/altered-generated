@@ -224,12 +224,20 @@ export function ThoughtsList({ datasetId = null }: { datasetId?: string | null }
               ]
             : []),
         resetDemoAction,
-        //  The grid editor at /grid shares this data (D176).
+        //  The grid editor at /grid (D176) and the markdown editor at /markdown (D384) share this data.
         {
             id: "open-grid",
             title: "Open Grid Editor",
             section: "Prototype",
+            shortcut: { key: "2", ctrl: true },
             run: () => location.assign("/grid")
+        },
+        {
+            id: "open-markdown",
+            title: "Open Markdown Editor",
+            section: "Prototype",
+            shortcut: { key: "3", ctrl: true },
+            run: () => location.assign("/markdown")
         }
     ]
 

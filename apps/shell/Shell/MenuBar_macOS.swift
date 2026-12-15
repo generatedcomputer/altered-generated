@@ -78,15 +78,7 @@
             return strip
         }
 
-        /// The same path as clicking the Dock icon, so a closed window comes back on the same page.
-        @objc private func openWindow() {
-            NSWorkspace.shared.openApplication(
-                at: Bundle.main.bundleURL, configuration: NSWorkspace.OpenConfiguration()
-            ) { _, error in
-                guard let error else { return }
-                menuBarLog.error("window not opened: \(error.localizedDescription, privacy: .public)")
-            }
-        }
+        @objc private func openWindow() { Summon.show() }
     }
 
     /// The square and the text. Core Animation runs the marquee outside this process, so a moving

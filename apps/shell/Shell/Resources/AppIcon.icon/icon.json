@@ -1,0 +1,31 @@
+{
+    "fill": {
+        "solid": "srgb:0.06275,0.06275,0.06275,1.00000"
+    },
+    "groups": [
+        {
+            "layers": [
+                {
+                    "image-name": "altered-mark.svg",
+                    "name": "altered-mark",
+                    "position": {
+                        "scale": 0.5,
+                        "translation-in-points": [0, 0]
+                    }
+                }
+            ],
+            "shadow": {
+                "kind": "neutral",
+                "opacity": 0.5
+            },
+            "specular": true,
+            "translucency": {
+                "enabled": false,
+                "value": 0.5
+            }
+        }
+    ],
+    "supported-platforms": {
+        "squares": "shared"
+    }
+}

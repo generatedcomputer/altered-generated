@@ -1,0 +1,25 @@
+@import "../ratios/definitions.css";
+
+@theme {
+    --opacity-none: var(--altered-ratio-zero);
+    --opacity-1-64: var(--altered-ratio-1-64);
+    --opacity-2-64: var(--altered-ratio-2-64);
+    --opacity-3-64: var(--altered-ratio-3-64);
+    --opacity-4-64: var(--altered-ratio-4-64);
+    --opacity-6-64: var(--altered-ratio-6-64);
+    --opacity-8-64: var(--altered-ratio-8-64);
+    --opacity-12-64: var(--altered-ratio-12-64);
+    --opacity-16-64: var(--altered-ratio-16-64);
+    --opacity-24-64: var(--altered-ratio-24-64);
+    --opacity-32-64: var(--altered-ratio-32-64);
+    --opacity-40-64: var(--altered-ratio-40-64);
+    --opacity-48-64: var(--altered-ratio-48-64);
+    --opacity-52-64: var(--altered-ratio-52-64);
+    --opacity-56-64: var(--altered-ratio-56-64);
+    --opacity-58-64: var(--altered-ratio-58-64);
+    --opacity-60-64: var(--altered-ratio-60-64);
+    --opacity-61-64: var(--altered-ratio-61-64);
+    --opacity-62-64: var(--altered-ratio-62-64);
+    --opacity-63-64: var(--altered-ratio-63-64);
+    --opacity-full: var(--altered-ratio-one);
+}

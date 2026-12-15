@@ -1,0 +1,65 @@
+@import "./definitions.css";
+
+@theme {
+    --color-*: initial;
+
+    --color-foreground: light-dark(
+        var(--altered-color-foreground-light),
+        var(--altered-color-foreground-dark)
+    );
+    --color-background: light-dark(
+        var(--altered-color-background-light),
+        var(--altered-color-background-dark)
+    );
+
+    --color-accent: light-dark(var(--altered-color-accent-light), var(--altered-color-accent-dark));
+    --color-accent-monochrome: light-dark(
+        var(--altered-color-accent-monochrome-light),
+        var(--altered-color-accent-monochrome-dark)
+    );
+
+    --color-selection: light-dark(
+        var(--altered-color-selection-light),
+        var(--altered-color-selection-dark)
+    );
+    --color-selection-monochrome: light-dark(
+        var(--altered-color-selection-monochrome-light),
+        var(--altered-color-selection-monochrome-dark)
+    );
+}
+
+@layer base {
+    html {
+        color-scheme: light dark;
+        background: var(--color-background);
+
+        &[data-preference-color-scheme="light"] {
+            color-scheme: light;
+        }
+
+        &[data-preference-color-scheme="dark"] {
+            color-scheme: dark;
+        }
+
+        &[data-preference-palette="monochrome"] {
+            --color-accent: var(--color-accent-monochrome);
+
+            --color-selection: var(--color-selection-monochrome);
+        }
+    }
+
+    *,
+    ::before,
+    ::after {
+        @apply border-foreground/4-64;
+    }
+
+    ::selection {
+        @apply bg-selection text-background;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+    }
+}

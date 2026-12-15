@@ -1,0 +1,7 @@
+@layer theme {
+    :root {
+        --altered-font-size: 13;
+        --altered-line-height: 1.5;
+        --altered-line-length: 64;
+    }
+}

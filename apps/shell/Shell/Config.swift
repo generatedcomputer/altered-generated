@@ -29,7 +29,14 @@ enum Route {
 struct ShellConfig {
     /// The hosted thought editor. Every deploy to it is the update; nothing is bundled.
     static let productionHost = "generated-thought-editor-prototype.vercel.app"
-    static let production = "https://\(productionHost)"
+    /// The Mac opens the Markdown editor, which is built for the keyboard; the iPhone keeps the
+    /// classic one, which is laid out for touch.
+    #if os(macOS)
+        static let startPath = "/markdown"
+    #else
+        static let startPath = ""
+    #endif
+    static let production = "https://\(productionHost)\(startPath)"
 
     let startURL: URL
     /// Appended to the user agent, so the page can tell it runs in the shell (Cmd keys).

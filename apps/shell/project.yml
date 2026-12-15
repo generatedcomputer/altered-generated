@@ -28,7 +28,7 @@ targets:
     info:
       path: Shell/Info.plist
       properties:
-        CFBundleDisplayName: ALTERED
+        CFBundleDisplayName: ALTERED (Generated)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
@@ -57,7 +57,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rileybarabash.altered-shell
-        PRODUCT_NAME: ALTERED
+        PRODUCT_NAME: ALTERED (Generated)
+        #  Plain names for the process and the module, so tools never have to escape the parentheses.
+        EXECUTABLE_NAME: AlteredShell
+        PRODUCT_MODULE_NAME: AlteredShell
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_APPROACHABLE_CONCURRENCY: YES
