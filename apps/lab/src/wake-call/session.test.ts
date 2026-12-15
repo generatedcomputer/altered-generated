@@ -7,7 +7,7 @@ import {
     describeFresh
 } from "./persona.ts"
 import { searchFiles } from "./research.ts"
-import { afterCall, type CallSession, freshLookups, parseCallRequest } from "./session.ts"
+import { afterCall, type CallSession, freshLookups, isDone, parseCallRequest } from "./session.ts"
 import { isFromTwilio } from "./twilio.ts"
 
 const session = (over: Partial<CallSession> = {}): CallSession => ({
@@ -22,10 +22,12 @@ const session = (over: Partial<CallSession> = {}): CallSession => ({
         knowledge: ""
     },
     callSid: "CA1",
+    startedAt: "2026-12-15T10:00:00.000Z",
     plan: null,
     done: false,
     lookups: [],
     turn: 1,
+    earlier: [],
     ...over
 })
 const limits = { maxAttempts: 3, stoppedAt: null }
@@ -59,15 +61,31 @@ describe("afterCall", () => {
     })
 })
 
+describe("isDone", () => {
+    it("forgets a goodbye he talked over, but not a booked callback", () => {
+        expect(isDone({ turn: 4, goodbyeTurn: 4 })).toBe(true)
+        expect(isDone({ turn: 5, goodbyeTurn: 4 })).toBe(false)
+        expect(isDone({ turn: 5, done: 1 })).toBe(true)
+        expect(isDone({})).toBe(false)
+    })
+})
+
 describe("buildInstructions", () => {
     const config = {
         persona: DEFAULT_PERSONA,
         koaPersona: DEFAULT_KOA_PERSONA,
         context: "",
-        timeZone: "UTC"
+        timeZone: "UTC",
+        maxMinutes: 30
     }
     const now = new Date("2026-12-15T10:01:00Z")
     const startedAt = "2026-12-15T10:00:50.000Z"
+
+    it("warns him before the time limit cuts the line", () => {
+        const late = new Date("2026-12-15T10:26:00Z")
+        expect(buildInstructions(config, now, session())).not.toContain("cuts off")
+        expect(buildInstructions(config, late, session())).toContain("in about 4 minutes")
+    })
 
     it("does not let the call end while a search is running", () => {
         const text = buildInstructions(

@@ -17,6 +17,8 @@ export const configSchema = z.object({
     researchModel: z.string().min(1).default("anthropic/claude-haiku-5.5"),
     /** How many times a morning call rings before it gives up on him. */
     maxAttempts: z.coerce.number().int().min(1).max(20).default(15),
+    /** How long one call may run. Synced onto the ElevenLabs agent. */
+    maxMinutes: z.coerce.number().int().min(5).max(120).default(120),
     /** Who answers in Koa mode, the general assistant. */
     koaPersona: z.string().min(1).default(DEFAULT_KOA_PERSONA),
     /** IANA zone used to read and speak times. */
@@ -36,7 +38,7 @@ export const configSchema = z.object({
 export type WakeConfig = z.infer<typeof configSchema>
 
 /** The keys that live on the ElevenLabs agent as well, so a change must be synced there. */
-export const AGENT_KEYS = ["voiceId", "ttsModel", "firstMessage", "llmModel"] as const
+export const AGENT_KEYS = ["voiceId", "ttsModel", "firstMessage", "llmModel", "maxMinutes"] as const
 
 export const DEFAULT_CONFIG: WakeConfig = {
     //  Measured on the real prompt: thinking models pause 2 to 4 seconds once a call gets going.
@@ -46,6 +48,7 @@ export const DEFAULT_CONFIG: WakeConfig = {
     briefModel: "anthropic/claude-sonnet-5.5",
     researchModel: "anthropic/claude-haiku-5.5",
     maxAttempts: 15,
+    maxMinutes: 120,
     koaPersona: DEFAULT_KOA_PERSONA,
     timeZone: "America/Edmonton",
     persona: DEFAULT_PERSONA,

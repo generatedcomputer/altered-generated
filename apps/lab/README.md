@@ -30,7 +30,8 @@ QStash (once or daily) -> POST /wake-call/dial -> Twilio -> your phone
   callback, or the caller itself said goodbye, it rings straight back, up to `maxAttempts` (15). That
   covers no answer, a decline, voicemail, and hanging up. A check every minute is the safety net.
 - **Voicemail:** Twilio listens for a greeting in the background and the server hangs up on a machine.
-- **Limits:** it checks in after 15 seconds of quiet, hangs up after 90, and a call can run 30 minutes.
+- **Limits:** it checks in after 15 seconds of quiet, hangs up after 90, and a call runs at most
+  `maxMinutes` (120). It tells him when about six minutes are left.
 - **Searching mid-call:** `look_up` starts a second agent (Haiku 5.5, its own context) over the whole
   knowledge base held in memory, and returns at once. The turn stays open and the answer is spoken as
   soon as it lands, with a short update every 15 seconds. If he talks meanwhile, a newer turn takes over.
@@ -45,6 +46,7 @@ QStash (once or daily) -> POST /wake-call/dial -> Twilio -> your phone
 pnpm lab call now                      ring now
 pnpm lab call now "go easy, I'm sick"  ring now, with a note that steers this one call
 pnpm lab call now --koa                the open assistant
+pnpm lab call resume                   carry on the last conversation where it stopped
 pnpm lab call now --once               a morning call that does not ring again
 pnpm lab call stop                     stop ringing again for calls already made
 pnpm lab call at "in 5m"               ring once, through the scheduler

@@ -22,7 +22,7 @@ import {
 import { loadKnowledge } from "./knowledge.ts"
 import { chatRequestSchema, toChatCompletionStream, toModelMessages } from "./openai-compat.ts"
 import { describeFresh } from "./persona.ts"
-import { beginTurn, parseCallRequest, readSession, setDone, writeLookup } from "./session.ts"
+import { beginTurn, parseCallRequest, readSession, setGoodbye, writeLookup } from "./session.ts"
 import { claimDelivery, readConfig, releaseDelivery, removePending } from "./store.ts"
 import { speakTurn } from "./turn.ts"
 import { isFromTwilio } from "./twilio.ts"
@@ -64,7 +64,7 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
         return c.json({ error: "unknown call" }, 403)
     }
     const turn = await beginTurn(session.id)
-    const messages = toModelMessages(parsed.data.messages)
+    const messages = [...session.earlier, ...toModelMessages(parsed.data.messages)]
     const silent = isSilence(messages.at(-1)?.content)
     log("wake-call.turn", {
         mode: session.request.mode,
@@ -100,7 +100,7 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
             forwardedTools: ["end_call"],
             startedAt,
             onForward: async ({ outcome }) => {
-                if (outcome !== "voicemail") await setDone(session.id)
+                if (outcome !== "voicemail") await setGoodbye(session.id, turn)
             }
         }),
         { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } }

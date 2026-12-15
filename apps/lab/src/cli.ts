@@ -1,7 +1,14 @@
 import { readFile } from "node:fs/promises"
 import { publicUrl, requireEnv } from "./env.ts"
 import { describeError } from "./log.ts"
-import { cancel, listScheduled, placeCall, scheduleDaily, scheduleOnce } from "./wake-call/calls.ts"
+import {
+    cancel,
+    listScheduled,
+    placeCall,
+    resumeCall,
+    scheduleDaily,
+    scheduleOnce
+} from "./wake-call/calls.ts"
 import { createAgent, createSecret, listVoices, updateAgent } from "./wake-call/elevenlabs.ts"
 import { loadKnowledge } from "./wake-call/knowledge.ts"
 import { research } from "./wake-call/research.ts"
@@ -34,6 +41,7 @@ const USAGE = `pnpm lab <command>
   phone answer                have Koa answer the number when you ring it
 
   call now [note]             ring now; the note steers this one call
+  call resume [opening line]  carry on the last conversation where it stopped
   call at <when>              ring once: 2026-12-14T04:00 (local), ISO with offset, or "in 2h"
   call daily <HH:mm>          ring every day at a local time
   call stop                   stop ringing again for calls already made
@@ -147,6 +155,11 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
     "call now": async words => {
         const callSid = await placeCall(readRequest(words, "he asked for a call right now").request)
         return `Ringing. Twilio call ${callSid}.`
+    },
+    "call resume": async words => {
+        const opener =
+            words.join(" ") || "Hey, sorry, we got cut off. I've still got everything. Keep going."
+        return `Ringing. Twilio call ${await resumeCall(opener)}.`
     },
     "call at": async words => {
         const { timeZone } = await readConfig()

@@ -85,7 +85,7 @@ const agentBody = (config: WakeConfig, llmUrl: string, secretId: string) => ({
             turn_timeout: 15,
             silence_end_call_timeout: 90
         },
-        conversation: { max_duration_seconds: 1800 }
+        conversation: { max_duration_seconds: config.maxMinutes * 60 }
     },
     //  Each call brings its own opening line and session id.
     platform_settings: {
@@ -135,6 +135,31 @@ export const registerCall = (input: {
             custom_llm_extra_body: { session: input.sessionId }
         }
     })
+
+/** What was said on a past call, oldest first. Without an id, the latest call he spoke on. */
+export const readTranscript = async (
+    agentId: string,
+    conversationId?: string
+): Promise<{ id: string; lines: { role: "user" | "assistant"; content: string }[] }> => {
+    let id = conversationId
+    if (id === undefined) {
+        const { conversations } = await request<{
+            conversations: { conversation_id: string; message_count: number }[]
+        }>("GET", `/v1/convai/conversations?agent_id=${encodeURIComponent(agentId)}&page_size=20`)
+        id = conversations.find(past => past.message_count > 2)?.conversation_id
+    }
+    if (id === undefined) throw new Error("No past conversation to resume")
+    const { transcript } = await request<{
+        transcript: { role: string; message: string | null }[]
+    }>("GET", `/v1/convai/conversations/${encodeURIComponent(id)}`)
+    const lines = transcript.flatMap(({ role, message }) => {
+        const content = (message ?? "").trim()
+        if (content === "") return []
+        return [{ role: role === "user" ? ("user" as const) : ("assistant" as const), content }]
+    })
+    if (lines.length === 0) throw new Error(`Conversation ${id} has no transcript`)
+    return { id, lines }
+}
 
 export type Voice = {
     voice_id: string

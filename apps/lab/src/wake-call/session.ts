@@ -33,16 +33,25 @@ export const parseCallRequest = (value: unknown): CallRequest => requestSchema.p
 export const wantsRedial = (request: CallRequest): boolean =>
     request.redial ?? request.mode === "morning"
 
+const earlierSchema = z.array(
+    z.object({ role: z.enum(["user", "assistant"]), content: z.string() })
+)
+export type EarlierLine = z.infer<typeof earlierSchema>[number]
+
 export type CallSession = {
     id: string
     request: CallRequest
     brief: WakeBrief
     callSid: string | null
+    /** When it was dialed, or answered if he rang us. */
+    startedAt: string
     /** The plan he confirmed, once he is up. */
     plan: string | null
     /** True once the caller itself ended the call, or booked the next one. */
     done: boolean
     lookups: Lookup[]
+    /** What was said on the call this one resumes. */
+    earlier: EarlierLine[]
     /** How many turns the caller has taken. */
     turn: number
 }
@@ -52,9 +61,18 @@ const LOOKUP = "lookup:"
 const key = (id: string) => `lab:wake-call:session:${id}`
 const callKey = (callSid: string) => `lab:wake-call:call:${callSid}`
 
-export const createSession = async (request: CallRequest, brief: WakeBrief): Promise<string> => {
+export const createSession = async (
+    request: CallRequest,
+    brief: WakeBrief,
+    earlier: EarlierLine[] = []
+): Promise<string> => {
     const id = crypto.randomUUID()
-    await redis().hset(key(id), { request, brief })
+    await redis().hset(key(id), {
+        request,
+        brief,
+        earlier,
+        startedAt: new Date().toISOString()
+    })
     await redis().expire(key(id), DAY_SECONDS)
     return id
 }
@@ -74,9 +92,12 @@ export const readSession = async (id: string): Promise<CallSession | null> => {
         id,
         request: requestSchema.parse(stored.request),
         brief: briefSchema.parse(stored.brief),
+        startedAt:
+            typeof stored.startedAt === "string" ? stored.startedAt : new Date().toISOString(),
         callSid: typeof stored.callSid === "string" ? stored.callSid : null,
         plan: stored.plan === undefined ? null : String(stored.plan),
         done: isDone(stored),
+        earlier: earlierSchema.parse(stored.earlier ?? []),
         turn: Number(stored.turn ?? 0),
         lookups: Object.entries(stored)
             .filter(([field]) => field.startsWith(LOOKUP))
@@ -109,8 +130,7 @@ export const releaseRedial = (id: string) => redis().hdel(key(id), "redialed")
 
 export const setPlan = (id: string, plan: string) => redis().hset(key(id), { plan })
 export const setDone = (id: string) => redis().hset(key(id), { done: 1 })
-export const setGoodbye = (id: string, turn: number) =>
-    redis().hset(key(id), { goodbyeTurn: turn })
+export const setGoodbye = (id: string, turn: number) => redis().hset(key(id), { goodbyeTurn: turn })
 export const writeLookup = (sessionId: string, { id, ...lookup }: Lookup) =>
     redis().hset(key(sessionId), { [`${LOOKUP}${id}`]: lookup })
 

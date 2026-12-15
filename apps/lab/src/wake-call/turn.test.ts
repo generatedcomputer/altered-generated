@@ -24,9 +24,11 @@ const base: CallSession = {
     request: parseCallRequest({ mode: "koa" }),
     brief,
     callSid: "CA1",
+    startedAt: "2026-12-15T10:00:00.000Z",
     plan: null,
     done: false,
     lookups: [],
+    earlier: [],
     turn: 1
 }
 
