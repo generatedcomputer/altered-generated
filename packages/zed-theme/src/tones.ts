@@ -1,6 +1,6 @@
 /**
- * Every gray the themes use, as a lightness in 64ths: the thought editor grid's ramp, filled in with
- * the marketing site's steps. Only dark is written down, and light is worked out from it.
+ * Every gray the themes use. One ramp, as lightness in 64ths, is placed between each theme's own
+ * background and brightest text, so all four share the same steps. Why each step exists is in DESIGN.md.
  *
  * Text never shares a tone with what can lie behind it: backgrounds stop at `strong` and text starts
  * at `faint`. That keeps every state readable, and none can swallow or invert a piece of syntax.
@@ -23,7 +23,6 @@ const ramp = {
     bright: 64
 } as const
 
-export type Appearance = "dark" | "light"
 export type Tone = keyof typeof ramp
 
 /** The tones that can lie behind text, and the ones text is drawn in. */
@@ -37,8 +36,18 @@ export const backgroundTones = [
 ] as const
 export const textTones = ["faint", "quiet", "muted", "soft", "body", "bright"] as const
 
-/** The markdown renderer's light background and darkest text, where the light theme starts and ends. */
-const lightEnds = { ground: 63, bright: 16 }
+/**
+ * A theme is its two ends, in 64ths. Light's are the marketing site's markdown renderer in light mode.
+ * Darkest is the ramp exactly as written.
+ */
+export const variants = {
+    Light: { appearance: "light", ground: 63, bright: 16 },
+    Dark: { appearance: "dark", ground: 8, bright: 64 },
+    Darker: { appearance: "dark", ground: 6, bright: 64 },
+    Darkest: { appearance: "dark", ground: 4, bright: 64 }
+} as const
+
+export type Variant = keyof typeof variants
 
 /** CIE lightness, 0 to 100: equal steps look equally far apart. */
 const toPerceived = (lightness64ths: number): number => {
@@ -54,13 +63,14 @@ const fromPerceived = (perceived: number): number => {
     return 64 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055)
 }
 
-/** Dark turned inside out, then its levels pulled in so it ends at the renderer's two light ends. */
-const invert = (lightness64ths: number): number => {
-    const ground = toPerceived(ramp.ground)
-    const distance = (toPerceived(lightness64ths) - ground) / (toPerceived(ramp.bright) - ground)
-    const lightGround = toPerceived(lightEnds.ground)
+/** Moves a step of the ramp to the same place between a theme's two ends, by how light it looks. */
+const place = (lightness64ths: number, variant: Variant): number => {
+    const ends = variants[variant]
+    const [ground, bright] = [toPerceived(ramp.ground), toPerceived(ramp.bright)]
+    const distance = (toPerceived(lightness64ths) - ground) / (bright - ground)
+    const start = toPerceived(ends.ground)
 
-    return fromPerceived(lightGround + distance * (toPerceived(lightEnds.bright) - lightGround))
+    return fromPerceived(start + distance * (toPerceived(ends.bright) - start))
 }
 
 const toHexByte = (value: number): string => Math.round(value).toString(16).padStart(2, "0")
@@ -74,15 +84,14 @@ export type Tones = Record<Tone, string> & {
     veil: (opacity64ths: number) => string
 }
 
-export const createTones = (appearance: Appearance): Tones => {
-    const place = appearance === "dark" ? (tone: number) => tone : invert
+export const createTones = (variant: Variant): Tones => {
     const tones = Object.fromEntries(
-        Object.entries(ramp).map(([tone, lightness]) => [tone, toHex(place(lightness))])
+        Object.entries(ramp).map(([tone, lightness]) => [tone, toHex(place(lightness, variant))])
     ) as Record<Tone, string>
 
     return {
         ...tones,
-        transparent: toHex(place(ramp.ground), 0),
-        veil: opacity64ths => toHex(place(ramp.bright), opacity64ths / 64)
+        transparent: toHex(variants[variant].ground, 0),
+        veil: opacity64ths => toHex(variants[variant].bright, opacity64ths / 64)
     }
 }

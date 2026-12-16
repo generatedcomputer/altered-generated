@@ -1,4 +1,4 @@
-import { type Appearance, createTones, type Tone, type Tones } from "./tones.ts"
+import { createTones, type Tone, type Tones, type Variant, variants } from "./tones.ts"
 import type { ZedColorKey, ZedStatusName } from "./zed-keys.ts"
 
 type SyntaxStyle = {
@@ -19,7 +19,7 @@ type ThemeStyle = Record<ZedColorKey | StatusKey, string> & {
     syntax: Record<string, SyntaxStyle>
 }
 
-export type Theme = { name: string; appearance: Appearance; style: ThemeStyle }
+type Theme = { name: string; appearance: "dark" | "light"; style: ThemeStyle }
 
 const createColors = (tones: Tones): Record<ZedColorKey, string> => ({
     //  One surface everywhere. Lines divide it, not shades.
@@ -236,11 +236,10 @@ const bold = 600
 
 /**
  * Quietest first: punctuation barely shows, the language around your code is quiet, and what you wrote
- * is in the middle. What you define stands out most, and only functions and types are bold. Italic is
- * for asides.
+ * is in the middle. Functions and types stand out, and only they are bold. Italic is for asides.
  *
- * Some languages tell a definition from a use and some do not. Where a name could be either it is drawn
- * as a definition: `function` and `function.method`. A use that is known to be one steps back.
+ * A name Zed can tell is a definition is brightest, and one it can tell is a use steps back. Where it
+ * cannot tell, a function counts as a definition and a type as a use. The reasons are in DESIGN.md.
  */
 const createSyntax = (tones: Tones): Record<string, SyntaxStyle> => {
     const structure = { color: tones.faint }
@@ -332,12 +331,12 @@ const createSyntax = (tones: Tones): Record<string, SyntaxStyle> => {
     }
 }
 
-const createTheme = (name: string, appearance: Appearance): Theme => {
-    const tones = createTones(appearance)
+const createTheme = (variant: Variant): Theme => {
+    const tones = createTones(variant)
 
     return {
-        name,
-        appearance,
+        name: `ALTERED ${variant}`,
+        appearance: variants[variant].appearance,
         style: {
             "background.appearance": "opaque",
             ...createColors(tones),
@@ -354,5 +353,10 @@ export const themeFamily = {
     $schema: "https://zed.dev/schema/themes/v0.2.0.json",
     name: "ALTERED",
     author: "Generated Computer",
-    themes: [createTheme("ALTERED Dark", "dark"), createTheme("ALTERED Light", "light")]
+    themes: [
+        createTheme("Light"),
+        createTheme("Dark"),
+        createTheme("Darker"),
+        createTheme("Darkest")
+    ]
 }
