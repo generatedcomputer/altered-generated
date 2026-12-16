@@ -1,0 +1,17 @@
+{
+    "name": "@opus/zed-theme",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build:theme": "node --experimental-strip-types src/cli.ts",
+        "install:theme": "node --experimental-strip-types src/cli.ts --install",
+        "check:tests": "vitest run",
+        "check:types": "tsc --noEmit"
+    },
+    "devDependencies": {
+        "@types/node": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:"
+    }
+}

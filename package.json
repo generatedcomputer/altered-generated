@@ -19,6 +19,7 @@
         "koa": "pnpm --silent --filter @opus/koa run cli",
         "shell": "node apps/shell/Tools/run.mjs",
         "menubar": "node apps/shell/Tools/menubar.mjs",
+        "zed": "pnpm --silent --filter @opus/zed-theme run install:theme",
         "tui": "pnpm --silent --filter @opus/thought-tui run start",
         "lab": "pnpm --silent --filter @opus/lab run cli",
         "lab:dev": "pnpm --silent --filter @opus/lab run dev",
