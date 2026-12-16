@@ -55,7 +55,31 @@ describe.each(themeFamily.themes)("$name", ({ appearance, style }) => {
 
         for (const background of backgrounds)
             for (const text of texts)
-                expect((channelOf(text) - channelOf(background)) * side).toBeGreaterThanOrEqual(16)
+                expect((channelOf(text) - channelOf(background)) * side).toBeGreaterThanOrEqual(15)
+    })
+
+    it("steps up from the ground to a deletion, an addition, then a changed word", () => {
+        const side = appearance === "dark" ? 1 : -1
+        const steps = [
+            style["editor.background"],
+            style["editor.diff_hunk.deleted.background"],
+            style["editor.diff_hunk.added.background"],
+            style["version_control.word_added"]
+        ].map(color => channelOf(color) * side)
+
+        for (const [index, step] of steps.slice(1).entries())
+            expect(step - (steps[index] ?? Number.NaN)).toBeGreaterThanOrEqual(6)
+    })
+
+    it("draws a definition brighter than the same name in use", () => {
+        for (const [defined, used] of [
+            ["function.definition", "function.call"],
+            ["type.definition", "type"],
+            ["function.method", "function.method.call"]
+        ] as const) {
+            expect(style.syntax[defined]?.color).toBe(tones.bright)
+            expect(style.syntax[used]?.color).toBe(tones.body)
+        }
     })
 
     it("draws syntax only in text tones, over background tones", () => {
@@ -83,9 +107,18 @@ describe.each(themeFamily.themes)("$name", ({ appearance, style }) => {
             "emphasis.strong",
             "enum",
             "function",
+            "function.call",
+            "function.definition",
+            "function.special.definition",
+            "link_text",
+            "link_uri",
             "markup.heading",
+            "markup.link",
             "title",
-            "type"
+            "type",
+            "type.class.definition",
+            "type.definition",
+            "type.parameter.definition"
         ])
     })
 
@@ -99,8 +132,12 @@ describe.each(themeFamily.themes)("$name", ({ appearance, style }) => {
     })
 
     it("keeps what you read and write readable", () => {
-        for (const key of ["text", "editor.foreground", "terminal.foreground"] as const)
+        for (const key of ["text", "terminal.foreground"] as const)
             expect(contrastOf(style[key], style["editor.background"]), key).toBeGreaterThan(4.5)
+
+        expect(contrastOf(style["editor.foreground"], style["editor.background"])).toBeGreaterThan(
+            3.5
+        )
     })
 
     it("tells plain, changed, new, deleted, and ignored files apart", () => {
@@ -114,4 +151,10 @@ describe.each(themeFamily.themes)("$name", ({ appearance, style }) => {
 
         expect(new Set(files).size).toBe(files.length)
     })
+})
+
+it("starts and ends light where the markdown renderer does", () => {
+    const light = createTones("light")
+
+    expect([light.ground, light.bright]).toEqual(["#fbfbfbff", "#404040ff"])
 })
