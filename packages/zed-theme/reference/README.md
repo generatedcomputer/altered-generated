@@ -10,7 +10,7 @@ images are never committed: this page is what makes them repeatable.
 | v1 | `git show 3b0a995:packages/zed-theme/themes/altered.json` | First version: site grays, muted hues for state, bold types and keywords |
 | v2 | `git show e128488:packages/zed-theme/themes/altered.json` | No hue, a dimmer and wider low end from the thought editor grid, bold only on functions and types, diffs in grays |
 | v3 | `git show 5850a86:packages/zed-theme/themes/altered.json` | Definitions brighter than uses, diffs that only step up, light derived from dark and capped at `#404040`, markdown matched to the renderer |
-| v4 | `git show V4_COMMIT:packages/zed-theme/themes/altered.json` | Four themes from one set of steps, and no settings needed. What was Dark is now Darkest |
+| v4 | `git show ff28ebd:packages/zed-theme/themes/altered.json` | Four themes from one set of steps, and no settings needed. What was Dark is now Darkest |
 
 Up to v3 there were two themes, so `dark` in those images is today's Darkest. The v3 images also used a block of Zed settings
 that told TypeScript definitions from calls. Without it, v3 draws calls as brightly as v4 does.
