@@ -113,13 +113,14 @@ const createColors = (tones: Tones): Record<ZedColorKey, string> => ({
     "editor.document_highlight.write_background": tones.selected,
     "editor.document_highlight.bracket_background": tones.strong,
 
-    //  Additions rise from the ground and deletions sink into it.
-    "editor.diff_hunk.added.background": tones.selected,
-    "editor.diff_hunk.added.hollow_background": tones.hover,
+    //  A deletion is one step up from the ground, an addition one more, and a changed word one step up
+    //  from its line. Staged changes keep their fill and get an outline.
+    "editor.diff_hunk.added.background": tones.added,
+    "editor.diff_hunk.added.hollow_background": tones.added,
     "editor.diff_hunk.added.hollow_border": tones.quiet,
-    "editor.diff_hunk.deleted.background": tones.sunk,
-    "editor.diff_hunk.deleted.hollow_background": tones.sunk,
-    "editor.diff_hunk.deleted.hollow_border": tones.strong,
+    "editor.diff_hunk.deleted.background": tones.removed,
+    "editor.diff_hunk.deleted.hollow_background": tones.removed,
+    "editor.diff_hunk.deleted.hollow_border": tones.faint,
 
     "version_control.added": tones.body,
     "version_control.modified": tones.muted,
@@ -128,9 +129,9 @@ const createColors = (tones: Tones): Record<ZedColorKey, string> => ({
     "version_control.conflict": tones.bright,
     "version_control.ignored": tones.faint,
     "version_control.word_added": tones.strong,
-    "version_control.word_deleted": tones.hover,
-    "version_control.conflict_marker.ours": tones.selected,
-    "version_control.conflict_marker.theirs": tones.hover,
+    "version_control.word_deleted": tones.added,
+    "version_control.conflict_marker.ours": tones.added,
+    "version_control.conflict_marker.theirs": tones.removed,
 
     //  Nothing here sits below `soft`: in a dark theme Zed turns quieter terminal text pure white. Red is
     //  quieter than plain text and green brighter, so a diff reads the same way here as in the editor.
@@ -206,11 +207,13 @@ const statusTones: Record<ZedStatusName, Tone> = {
     predictive: "quiet"
 }
 
+const statusBackgrounds: Record<string, Tone> = { created: "added", deleted: "removed" }
+
 const createStatuses = (tones: Tones): Record<StatusKey, string> =>
     Object.fromEntries(
         Object.entries(statusTones).flatMap(([name, tone]) => [
             [name, tones[tone]],
-            [`${name}.background`, name === "deleted" ? tones.sunk : tones.selected],
+            [`${name}.background`, tones[statusBackgrounds[name] ?? "selected"]],
             [`${name}.border`, tones.strong]
         ])
     ) as Record<StatusKey, string>
@@ -228,9 +231,16 @@ const createPlayers = (tones: Tones): Player[] =>
         })
     )
 
+/** Zed draws text heavier than the site does, so its 600 looks like the site's 700. */
+const bold = 600
+
 /**
- * Quietest first: punctuation barely shows, the language around your code is quiet, what you wrote is
- * in the middle, and only function and type names are bold. Italic is for asides.
+ * Quietest first: punctuation barely shows, the language around your code is quiet, and what you wrote
+ * is in the middle. What you define stands out most, and only functions and types are bold. Italic is
+ * for asides.
+ *
+ * Some languages tell a definition from a use and some do not. Where a name could be either it is drawn
+ * as a definition: `function` and `function.method`. A use that is known to be one steps back.
  */
 const createSyntax = (tones: Tones): Record<string, SyntaxStyle> => {
     const structure = { color: tones.faint }
@@ -239,8 +249,9 @@ const createSyntax = (tones: Tones): Record<string, SyntaxStyle> => {
     const detail = { color: tones.muted }
     const value = { color: tones.soft }
     const standout = { color: tones.body }
-    const typeName = { ...standout, font_weight: 700 }
-    const functionName = { color: tones.bright, font_weight: 700 }
+    const used = { ...standout, font_weight: bold }
+    const defined = { color: tones.bright, font_weight: bold }
+    const link = { ...structure, font_weight: bold }
 
     return {
         punctuation: structure,
@@ -266,6 +277,7 @@ const createSyntax = (tones: Tones): Record<string, SyntaxStyle> => {
         "string.special": language,
         "string.doc": aside,
         property: detail,
+        "property.json_key": value,
         "type.builtin": detail,
 
         variable: value,
@@ -274,10 +286,6 @@ const createSyntax = (tones: Tones): Record<string, SyntaxStyle> => {
         namespace: value,
         module: value,
 
-        "function.method": standout,
-        "function.builtin": standout,
-        "function.decorator": value,
-        "function.kwargs": detail,
         tag: standout,
         selector: standout,
         constant: standout,
@@ -285,24 +293,37 @@ const createSyntax = (tones: Tones): Record<string, SyntaxStyle> => {
         number: standout,
         "number.quantifier.regex": detail,
 
-        type: typeName,
-        enum: typeName,
-        variant: standout,
-        concept: typeName,
-        function: functionName,
+        function: defined,
+        "function.definition": defined,
+        "function.call": used,
+        "function.builtin": standout,
+        "function.special": standout,
+        "function.special.definition": defined,
+        "function.method": { color: tones.bright },
+        "function.method.call": standout,
+        "function.decorator": value,
+        "function.kwargs": detail,
 
-        //  Markdown, as the site renders it
-        text: standout,
-        title: functionName,
-        "emphasis.strong": functionName,
+        type: used,
+        "type.definition": defined,
+        "type.class.definition": defined,
+        "type.parameter.definition": used,
+        enum: used,
+        variant: standout,
+        concept: used,
+
+        //  Markdown, as the site renders it: a link is one color from bracket to bracket.
+        text: value,
+        markup: value,
+        title: defined,
+        "markup.heading": defined,
+        "emphasis.strong": defined,
         emphasis: { ...detail, font_style: "italic" },
         strikethrough: language,
         "text.literal": { ...detail, background_color: tones.selected },
-        link_text: language,
-        link_uri: structure,
-        markup: standout,
-        "markup.heading": functionName,
-        "markup.link": language,
+        link_text: link,
+        link_uri: link,
+        "markup.link": link,
 
         error: { color: tones.bright },
         "diff.plus": { color: tones.bright },
