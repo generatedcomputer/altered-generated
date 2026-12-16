@@ -1490,12 +1490,12 @@ const nodes = defineNodes([
         id: "zed-theme",
         title: "ALTERED theme for Zed",
         description:
-            "ALTERED Dark and ALTERED Light for the Zed editor (D388), in the marketing site's monochrome look: one surface, one foreground stepped in 64ths, and hue only for state such as git changes and errors. `pnpm zed` builds both and installs them on this Mac.",
+            "ALTERED Dark and ALTERED Light for the Zed editor (D388, D389), in pure grays from the thought editor grid and the marketing site: one surface, quiet syntax, bold only on function and type names, and no hue even for git changes. `pnpm zed` builds both and installs them on this Mac.",
         sources: [
             "packages/zed-theme/package.json",
             "packages/zed-theme/tsconfig.json",
             "packages/zed-theme/README.md",
-            "packages/zed-theme/src/scale.ts",
+            "packages/zed-theme/src/tones.ts",
             "packages/zed-theme/src/theme.ts",
             "packages/zed-theme/src/cli.ts",
             "packages/zed-theme/themes/altered.json"
@@ -1508,11 +1508,22 @@ const nodes = defineNodes([
         parent: "zed-theme",
         title: "No stock colors, nothing unreadable",
         description:
-            "The list of every color Zed reads, which the theme is typed against, so a color left to Zed's defaults fails the type check. Tests hold the rest: all player slots set, syntax gray, text and statuses readable, each git status its own color, and the built file in step with its source.",
+            "The list of every color Zed reads, which the theme is typed against, so a color left to Zed's defaults fails the type check. Tests hold the rest: no hue, no background tone near a text tone, bold only where meant, plain, changed, new, deleted, and ignored files told apart, and the built file in step with its source.",
         sources: ["packages/zed-theme/src/zed-keys.ts", "packages/zed-theme/src/theme.test.ts"],
         relations: [{ type: "verifies", to: "zed-theme" }],
         status: "done",
         data: { quality: { logging: "n/a", errorHandling: "n/a", tests: "n/a", security: "n/a" } }
+    },
+    {
+        id: "zed-theme-reference",
+        parent: "zed-theme",
+        title: "Comparing theme versions",
+        description:
+            "A script that builds the same throwaway project every time, with every git status, a conflict, errors, and a sample per language, and the steps to capture three fixed views of it, so versions compare side by side without storing images. Also keeps the list of colors nobody has seen on screen yet.",
+        sources: ["packages/zed-theme/reference/**"],
+        relations: [{ type: "verifies", to: "zed-theme" }],
+        status: "done",
+        data: { quality: { logging: "n/a", errorHandling: true, tests: "n/a", security: "n/a" } }
     },
 
     //  === Tooling ===
