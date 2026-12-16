@@ -6,7 +6,7 @@
         "useIgnoreFile": true
     },
     "files": {
-        "includes": ["**", "!**/.next", "!**/dist", "!**/node_modules"]
+        "includes": ["**", "!**/.next", "!**/dist", "!**/node_modules", "!packages/zed-theme/themes"]
     },
     "formatter": {
         "enabled": true,

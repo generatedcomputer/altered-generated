@@ -1484,6 +1484,37 @@ const nodes = defineNodes([
         data: { quality: { logging: true, errorHandling: true, tests: true, security: true } }
     },
 
+    //  === Zed theme ===
+
+    {
+        id: "zed-theme",
+        title: "ALTERED theme for Zed",
+        description:
+            "ALTERED Dark and ALTERED Light for the Zed editor (D388), in the marketing site's monochrome look: one surface, one foreground stepped in 64ths, and hue only for state such as git changes and errors. `pnpm zed` builds both and installs them on this Mac.",
+        sources: [
+            "packages/zed-theme/package.json",
+            "packages/zed-theme/tsconfig.json",
+            "packages/zed-theme/README.md",
+            "packages/zed-theme/src/scale.ts",
+            "packages/zed-theme/src/theme.ts",
+            "packages/zed-theme/src/cli.ts",
+            "packages/zed-theme/themes/altered.json"
+        ],
+        status: "done",
+        data: { quality: { logging: "n/a", errorHandling: true, tests: true, security: "n/a" } }
+    },
+    {
+        id: "zed-theme-coverage",
+        parent: "zed-theme",
+        title: "No stock colors, nothing unreadable",
+        description:
+            "The list of every color Zed reads, which the theme is typed against, so a color left to Zed's defaults fails the type check. Tests hold the rest: all player slots set, syntax gray, text and statuses readable, each git status its own color, and the built file in step with its source.",
+        sources: ["packages/zed-theme/src/zed-keys.ts", "packages/zed-theme/src/theme.test.ts"],
+        relations: [{ type: "verifies", to: "zed-theme" }],
+        status: "done",
+        data: { quality: { logging: "n/a", errorHandling: "n/a", tests: "n/a", security: "n/a" } }
+    },
+
     //  === Tooling ===
 
     {
