@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { themeFamily } from "./theme.ts"
-import { backgroundTones, createTones, textTones } from "./tones.ts"
+import { backgroundTones, createTones, textTones, type Variant, variants } from "./tones.ts"
 import { zedColorKeys, zedStatusNames } from "./zed-keys.ts"
 
 const channelOf = (hex: string): number => Number.parseInt(hex.slice(1, 3), 16)
@@ -18,14 +18,36 @@ const contrastOf = (one: string, other: string): number => {
     return (light + 0.05) / (dark + 0.05)
 }
 
+/** APCA, for grays, as Zed computes it (`crates/ui/src/utils/apca_contrast.rs`). */
+const terminalContrastOf = (text: string, background: string): number => {
+    const luminance = (hex: string): number => {
+        const value = (channelOf(hex) / 255) ** 2.4
+
+        //  biome-ignore lint/suspicious/noApproximativeNumericConstant: APCA's own constant, not a root.
+        return value > 0.022 ? value : value + (0.022 - value) ** 1.414
+    }
+    const [over, under] = [luminance(text), luminance(background)]
+
+    return under > over
+        ? (1.14 * (under ** 0.56 - over ** 0.57) - 0.027) * 100
+        : (1.14 * (over ** 0.62 - under ** 0.65) - 0.027) * 100
+}
+
+const named = (Object.keys(variants) as Variant[]).map((variant, index) => {
+    const theme = themeFamily.themes[index]
+    if (theme?.name !== `ALTERED ${variant}`) throw new Error(`No theme for ${variant}`)
+
+    return { variant, ...theme }
+})
+
 it("matches the built file, so the source and what Zed loads never drift", () => {
     const built = readFileSync(new URL("../themes/altered.json", import.meta.url), "utf8")
 
     expect(JSON.parse(built)).toEqual(themeFamily)
 })
 
-describe.each(themeFamily.themes)("$name", ({ appearance, style }) => {
-    const tones = createTones(appearance)
+describe.each(named)("$name", ({ variant, appearance, style }) => {
+    const tones = createTones(variant)
     const backgrounds = backgroundTones.map(tone => tones[tone])
     const texts = textTones.map(tone => tones[tone])
 
@@ -122,13 +144,14 @@ describe.each(themeFamily.themes)("$name", ({ appearance, style }) => {
         ])
     })
 
-    it("keeps terminal text above the tones Zed replaces with white", () => {
-        const allowed = [tones.soft, tones.body, tones.bright]
-
+    it("keeps terminal text above the contrast Zed enforces, below which it turns white", () => {
         for (const key of zedColorKeys)
             if (/^terminal\.(ansi\..+|.*foreground)$/.test(key))
                 if (key !== "terminal.ansi.background" && key !== "terminal.ansi.black")
-                    expect(allowed, key).toContain(style[key])
+                    expect(
+                        terminalContrastOf(style[key], style["terminal.background"]),
+                        key
+                    ).toBeGreaterThan(45)
     })
 
     it("keeps what you read and write readable", () => {
@@ -153,8 +176,17 @@ describe.each(themeFamily.themes)("$name", ({ appearance, style }) => {
     })
 })
 
-it("starts and ends light where the markdown renderer does", () => {
-    const light = createTones("light")
+it("starts and ends each theme where it was asked to", () => {
+    const ends = (Object.keys(variants) as Variant[]).map(variant => {
+        const { ground, bright } = createTones(variant)
 
-    expect([light.ground, light.bright]).toEqual(["#fbfbfbff", "#404040ff"])
+        return [variant, ground, bright]
+    })
+
+    expect(ends).toEqual([
+        ["Light", "#fbfbfbff", "#404040ff"],
+        ["Dark", "#202020ff", "#ffffffff"],
+        ["Darker", "#181818ff", "#ffffffff"],
+        ["Darkest", "#101010ff", "#ffffffff"]
+    ])
 })

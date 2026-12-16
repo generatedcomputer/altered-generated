@@ -1,6 +1,6 @@
 # Comparing versions of the theme
 
-Three fixed views of one generated project, in both themes, so any two versions can be compared side by side. The
+Three fixed views of one generated project, in every theme, so any two versions can be compared side by side. The
 images are never committed: this page is what makes them repeatable.
 
 ## Versions
@@ -10,24 +10,26 @@ images are never committed: this page is what makes them repeatable.
 | v1 | `git show 3b0a995:packages/zed-theme/themes/altered.json` | First version: site grays, muted hues for state, bold types and keywords |
 | v2 | `git show e128488:packages/zed-theme/themes/altered.json` | No hue, a dimmer and wider low end from the thought editor grid, bold only on functions and types, diffs in grays |
 | v3 | `git show 5850a86:packages/zed-theme/themes/altered.json` | Definitions brighter than uses, diffs that only step up, light derived from dark and capped at `#404040`, markdown matched to the renderer |
+| v4 | `git show ff28ebd:packages/zed-theme/themes/altered.json` | Four themes from one set of steps, and no settings needed. What was Dark is now Darkest |
 
-His copies are in `~/Workspace/ingest/altered-zed-theme/<version>/`, if he has kept them.
+Up to v3 there were two themes, so `dark` in those images is today's Darkest. The v3 images also used a block of Zed settings
+that told TypeScript definitions from calls. Without it, v3 draws calls as brightly as v4 does.
+
+The owner's copies are in `~/Workspace/ingest/altered-zed-theme/<version>/`, if they were kept.
 
 ## Take the images
 
 Zed only lets an agent look and click, not type, so every step is a command or a plain click. Wait a few seconds after
-each one. Sizes below are for a 1323 by 829 window, which is what Zed opens by default on his Mac.
-
-v3 on also needs the settings in "Definitions brighter than uses" in the package's README. Older versions have
-none of those styles, so the settings change nothing for them.
+each one. Sizes below are for a 1323 by 829 window, which is what Zed opens by default on the owner's Mac.
 
 1. Install the version to capture: redirect its command above into `~/.config/zed/themes/altered.json`. `pnpm zed` puts
    the current one back.
 2. Run `create-fixture.sh <folder>/altered-theme-fixture` with a new `<folder>` each time. Zed remembers tabs and panels
    by path, so a reused path does not start clean.
 3. `zed -n <path> <path>/src/cursor/decoder.ts`, then click **Trust and Continue**.
-4. Set each theme through `"mode"` in the `theme` block of `~/.config/zed/settings.json` (`dark`, then `light`). Back it
-   up first and put it back after.
+4. Set each theme in the `theme` block of `~/.config/zed/settings.json`: `"mode": "light"`, or `"mode": "dark"` with `"dark"`
+   naming the theme. Back the file up first and put it back after. A view stays open while the theme changes, so capture all
+   of them before moving to the next view.
 5. Capture the window, at full resolution and without its shadow: `screencapture -x -o -l <window id> <file>`. The window
    id comes from the computer-use tool's window list.
 
@@ -42,7 +44,7 @@ Close the window when done.
 ## Not yet seen on screen
 
 Every color below is set from the same tones and covered by the tests, but nobody has looked at it in Zed. Move a line out
-when you do. Checked against v3 on Zed 1.32.0.
+when you do. Checked against v4 on Zed 1.32.0.
 
 - **Completion menu and signature help.** No colors of their own: popover, selected row, and syntax tones.
 - **Edit predictions:** `predictive`, `created.background`, `deleted.background`.
@@ -62,7 +64,9 @@ when you do. Checked against v3 on Zed 1.32.0.
 - **Statuses:** `success`, `unreachable`, `renamed`.
 - **Checked in v2 but not since:** search matches, diagnostics, the markdown preview, the agent and outline panels, HTML,
   CSS, YAML, and shell. Their tones did not change in dark, except that headings and prose did.
-- **Light only:** everything in the line above, plus JSON, Python, Rust, and TSX, was only checked in dark.
+- **Dark and Darker** were seen in the three fixed views only. Everything else was checked in Darkest, and the tones are the
+  same steps.
+- **Light only:** everything checked in v2 but not since, plus JSON, Python, Rust, and TSX, was only checked in Darkest.
 - **Go, C, and C++** have never been opened with the theme.
 
 Zed 1.32.0 accepts `icon.placeholder`, `title_bar.inactive_background`, and `version_control.renamed` but draws nothing

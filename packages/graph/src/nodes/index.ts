@@ -1490,11 +1490,12 @@ const nodes = defineNodes([
         id: "zed-theme",
         title: "ALTERED theme for Zed",
         description:
-            "ALTERED Dark and ALTERED Light for the Zed editor (D388 to D390), in pure grays from the thought editor grid and the marketing site: one surface, quiet syntax, functions and types brightest where they are defined, and no hue even for git changes. Light is worked out from dark. `pnpm zed` builds both and installs them on this Mac.",
+            "ALTERED Light, Dark, Darker, and Darkest for the Zed editor (D388 to D391), in pure grays from the thought editor grid and the marketing site: one surface, quiet syntax, function and type names that stand out, and no hue even for git changes. All four are one set of steps placed between different ends, and none needs a setting. `pnpm zed` builds both and installs them on this Mac.",
         sources: [
             "packages/zed-theme/package.json",
             "packages/zed-theme/tsconfig.json",
             "packages/zed-theme/README.md",
+            "packages/zed-theme/DESIGN.md",
             "packages/zed-theme/src/tones.ts",
             "packages/zed-theme/src/theme.ts",
             "packages/zed-theme/src/cli.ts",
@@ -1508,7 +1509,7 @@ const nodes = defineNodes([
         parent: "zed-theme",
         title: "No stock colors, nothing unreadable",
         description:
-            "The list of every color Zed reads, which the theme is typed against, so a color left to Zed's defaults fails the type check. Tests hold the rest: no hue, no background tone near a text tone, diffs that step up, definitions brighter than uses, light ending where the markdown renderer does, bold only where meant, plain, changed, new, deleted, and ignored files told apart, and the built file in step with its source.",
+            "The list of every color Zed reads, which the theme is typed against, so a color left to Zed's defaults fails the type check. Tests hold the rest: no hue, no background tone near a text tone, diffs that step up, uses quieter than definitions where Zed can tell them apart, each theme starting and ending where asked, bold only where meant, plain, changed, new, deleted, and ignored files told apart, and the built file in step with its source.",
         sources: ["packages/zed-theme/src/zed-keys.ts", "packages/zed-theme/src/theme.test.ts"],
         relations: [{ type: "verifies", to: "zed-theme" }],
         status: "done",
