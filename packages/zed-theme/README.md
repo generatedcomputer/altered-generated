@@ -1,7 +1,6 @@
 # ALTERED for Zed
 
-Two Zed themes, **ALTERED Dark** and **ALTERED Light**, in the marketing site's monochrome look. Generated, and
-disclosed as such.
+Two Zed themes, **ALTERED Dark** and **ALTERED Light**, in pure grays. Generated, and disclosed as such.
 
 ```sh
 pnpm zed   # builds themes/altered.json and copies it to ~/.config/zed/themes
@@ -16,25 +15,31 @@ Zed picks up the change at once. The first time, choose it in Zed: `theme select
 
 ## How it is made
 
-`src/scale.ts` is the site's color system: one background, one foreground, and the foreground mixed over the background
-in 64ths. `src/theme.ts` gives each Zed color a step. Change a step there, never in `themes/altered.json`.
+`src/tones.ts` is every gray, as a lightness in 64ths: the thought editor grid's ramp, filled in with the marketing
+site's steps, with light as its inverse. `src/theme.ts` gives each Zed color a tone. Change those, never
+`themes/altered.json`.
 
-| Step | Use |
-| --- | --- |
-| 4 | Hover, active line, code fill, indent guides |
-| 8 | Lines and control outlines, selected rows, search matches, diff fills |
-| 16 | Line numbers, links in markdown, ignored files, text selection |
-| 32 | The language: keywords, punctuation, comments. Quiet interface text |
-| 48 | What flows through it: variables, properties, strings, types. Body text |
-| 64 | Names: functions, tags, constants, headings. Active interface text |
+| Tone | Dark | Use |
+| --- | --- | --- |
+| `sunk` | `#040404` | Deleted lines |
+| `ground` | `#101010` | Every surface |
+| `hover` | `#181818` | Hovered rows, the current line |
+| `selected` | `#202020` | Selected rows, added lines, search matches, code fill |
+| `strong` | `#303030` | Lines between panels, selected text, changed words in added lines |
+| `faint` | `#404040` | Punctuation, operators, line numbers, ignored files, placeholders |
+| `quiet` | `#606060` | Keywords, comments, attributes |
+| `muted` | `#808080` | Strings, properties, built-in types, interface labels |
+| `soft` | `#9f9f9f` | Variables |
+| `body` | `#bfbfbf` | Types, methods, constants, tags, prose |
+| `bright` | `#ffffff` | Functions, headings, errors, new files |
 
-Step 8 is the only one the site does not use yet. At 4, a hovered row and a selected row looked the same, and checkbox
-outlines and popover edges disappeared.
+Three rules hold it together, and the tests check them:
 
-- **Weight carries the rest of the range:** types and keywords are bold, strings are light. Italic is only an extra, since
-  Geist Mono as installed here has no italic files.
-- **Hue is only for state:** git status, diffs, errors, warnings, other people's cursors, and terminal colors. The hues
-  are Cursor Dark's, evened out to one lightness and one chroma per theme.
+- **Backgrounds stop at `strong` and text starts at `faint`.** A diff, a search match, or a selection can never swallow or
+  invert a piece of syntax, because they share no tones.
+- **No hue.** Additions rise from the ground and deletions sink below it. In lists, new files are brightest, changed ones
+  next, and deleted and ignored ones recede.
+- **Bold is only for function and type names,** plus what markdown makes bold. Italic is for comments and emphasis.
 
 ## When Zed updates
 
@@ -44,4 +49,8 @@ a Zed update that adds some, add them to the list: the type check then fails unt
 ## Limits
 
 - Zed marks a whole markdown heading as one token, so `#` is as bright as its text. The site dims it.
-- Zed cannot invert selected text, so a selection is a gray fill instead of the site's solid white one.
+- Zed gives a function's definition and its calls the same token, so both are bold. Method calls have their own and are not.
+- In a dark theme Zed turns any terminal text below `soft` pure white, so the terminal only uses `soft`, `body`, and
+  `bright`. Red is `soft`, which reads well in a diff but makes error text quieter than plain text.
+
+`reference/README.md` has the steps for comparing versions, and the list of colors nobody has seen on screen yet.
