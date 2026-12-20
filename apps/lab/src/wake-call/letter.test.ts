@@ -58,6 +58,16 @@ describe("byte ranges of the recording", () => {
             await new Response(sliceStream(body, { start: 2, end: 5 })).arrayBuffer()
         )
         expect([...bytes]).toEqual([2, 3, 4, 5])
+        const late = new ReadableStream<Uint8Array>({
+            start(controller) {
+                for (const chunk of chunks) controller.enqueue(chunk)
+                controller.close()
+            }
+        })
+        const tail = new Uint8Array(
+            await new Response(sliceStream(late, { start: 6, end: 7 })).arrayBuffer()
+        )
+        expect([...tail]).toEqual([6, 7])
     })
 })
 

@@ -96,16 +96,20 @@ export const sliceStream = (
     const reader = body.getReader()
     let offset = 0
     return new ReadableStream({
+        //  Reads on past the chunks before the range: a pull that hands nothing over is not repeated.
         async pull(controller) {
-            const { done, value } = await reader.read()
-            if (done) return controller.close()
-            const from = Math.max(start - offset, 0)
-            const to = Math.min(end + 1 - offset, value.length)
-            offset += value.length
-            if (to > from) controller.enqueue(value.subarray(from, to))
-            if (offset > end) {
-                controller.close()
-                await reader.cancel()
+            for (;;) {
+                const { done, value } = await reader.read()
+                if (done) return controller.close()
+                const from = Math.max(start - offset, 0)
+                const to = Math.min(end + 1 - offset, value.length)
+                offset += value.length
+                if (offset > end) {
+                    if (to > from) controller.enqueue(value.subarray(from, to))
+                    controller.close()
+                    return reader.cancel()
+                }
+                if (to > from) return controller.enqueue(value.subarray(from, to))
             }
         },
         cancel: reason => reader.cancel(reason)
