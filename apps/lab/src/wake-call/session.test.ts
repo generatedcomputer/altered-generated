@@ -29,6 +29,8 @@ const session = (over: Partial<CallSession> = {}): CallSession => ({
     turn: 1,
     earlier: [],
     machine: false,
+    letterStarted: false,
+    letterTurn: null,
     ...over
 })
 const limits = { maxAttempts: 3, stoppedAt: null }
@@ -77,7 +79,9 @@ describe("buildInstructions", () => {
         koaPersona: DEFAULT_KOA_PERSONA,
         context: "",
         timeZone: "UTC",
-        maxMinutes: 30
+        maxMinutes: 30,
+        letterPath: "",
+        letterAudioPath: ""
     }
     const now = new Date("2026-12-15T10:01:00Z")
     const startedAt = "2026-12-15T10:00:50.000Z"

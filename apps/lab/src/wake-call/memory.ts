@@ -74,7 +74,7 @@ export const joinLines = (stored: Record<string, unknown> | null): Line[] => {
         : heard.data.lines
 }
 
-const readWords = async (id: string): Promise<Line[]> =>
+export const readWords = async (id: string): Promise<Line[]> =>
     joinLines(await redis().hgetall<Record<string, unknown>>(wordsKey(id)))
 
 const readIndex = async (): Promise<(Entry & { id: string })[]> => {

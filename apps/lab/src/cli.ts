@@ -12,8 +12,15 @@ import {
     scheduleDaily,
     scheduleOnce
 } from "./wake-call/calls.ts"
-import { createAgent, createSecret, listVoices, updateAgent } from "./wake-call/elevenlabs.ts"
+import {
+    assertCallVoice,
+    createAgent,
+    createSecret,
+    listVoices,
+    updateAgent
+} from "./wake-call/elevenlabs.ts"
 import { loadKnowledge } from "./wake-call/knowledge.ts"
+import { letterToken, letterUrl, textLetterLink } from "./wake-call/letter.ts"
 import { catchUp, describeMemories, recall } from "./wake-call/memory.ts"
 import { research } from "./wake-call/research.ts"
 import { type CallRequest, stopRedials } from "./wake-call/session.ts"
@@ -55,6 +62,7 @@ const USAGE = `pnpm lab <command>
   (call now, at, and daily take --koa for the open assistant, --once for no ringing
    again, --redial to ring again in koa mode)
 
+  letter link | text          print, or text him, a fresh link to his letter
   memory                      what the next call remembers of the last ones
   transcripts [folder]        save new phone calls to the knowledge base checkout
   ask <question>              search the knowledge base the way a call does
@@ -117,12 +125,14 @@ const setKey = async (
     if (key === undefined || !keys.includes(key))
         throw new Error(`Usage: ${usage}. Keys: ${keys.join(", ")}`)
     const config = configSchema.parse({ ...(await readConfig()), [key]: value })
-    await writeConfig(config)
+    if (key === "voiceId" || key === "koaVoiceId") await assertCallVoice(String(value))
+    //  The agent first: if ElevenLabs refuses the change, nothing is saved.
     const synced =
         (AGENT_KEYS as readonly string[]).includes(key) &&
         (await readResources()).agentId !== undefined
             ? ` ${await syncAgent(config)}`
             : ""
+    await writeConfig(config)
     return `Set ${key}.${synced}`
 }
 
@@ -215,6 +225,9 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
         if (id === undefined) throw new Error("Usage: call cancel <id>")
         return `Cancelled the ${await cancel(id)} call ${id}.`
     },
+    "letter link": async () => letterUrl(letterToken(new Date())),
+    "letter text": async () =>
+        (await textLetterLink(new Date())) ? "Texted." : "The text failed. See the log line above.",
     memory: async () => {
         const config = await readConfig()
         await catchUp(config)

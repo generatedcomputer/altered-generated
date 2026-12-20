@@ -51,8 +51,10 @@ export const toChatCompletionStream = <TOOLS extends ToolSet>(
     input: {
         model: string
         forwardedTools: readonly string[]
+        /** Forwarded under another name: ElevenLabs only knows its own system tools. */
+        forwardAs?: Readonly<Record<string, string>>
         startedAt?: number
-        onForward?: (input: Record<string, unknown>) => Promise<unknown>
+        onForward?: (input: { tool: string; outcome: unknown }) => Promise<unknown>
     }
 ): ReadableStream<Uint8Array> => {
     const id = `chatcmpl-${crypto.randomUUID()}`
@@ -88,7 +90,7 @@ export const toChatCompletionStream = <TOOLS extends ToolSet>(
                         //  never ends on silence.
                         const { message, outcome, ...args } = part.input as Record<string, unknown>
                         //  Lets the caller note that the call is over before the hang-up goes out.
-                        await input.onForward?.({ outcome })
+                        await input.onForward?.({ tool: part.toolName, outcome })
                         if (firstWordsMs === null && typeof message === "string") {
                             firstWordsMs = Date.now() - startedAt
                             controller.enqueue(chunk({ content: message }))
@@ -101,7 +103,7 @@ export const toChatCompletionStream = <TOOLS extends ToolSet>(
                                         id: part.toolCallId,
                                         type: "function",
                                         function: {
-                                            name: part.toolName,
+                                            name: input.forwardAs?.[part.toolName] ?? part.toolName,
                                             arguments: JSON.stringify(args)
                                         }
                                     }

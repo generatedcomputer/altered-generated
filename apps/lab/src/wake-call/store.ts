@@ -36,6 +36,10 @@ export const configSchema = z.object({
     koaVoiceId: z.string().min(1).default(ADAM),
     /** ElevenLabs TTS model. Synced onto the ElevenLabs agent. */
     ttsModel: z.string().min(1),
+    /** His letter in the knowledge base (D404), texted as a page. Empty turns the letter off. */
+    letterPath: z.string().default("letters/2026-12-20-alignment.md"),
+    /** Its recording in the knowledge base, played on calls. Empty turns the letter off. */
+    letterAudioPath: z.string().default("letters/2026-12-20-alignment.mp3"),
     /** The opening line when a call could not be planned. Synced onto the ElevenLabs agent. */
     firstMessage: z.string().min(1)
 })
@@ -61,6 +65,8 @@ export const DEFAULT_CONFIG: WakeConfig = {
     voiceId: ADAM,
     koaVoiceId: ADAM,
     ttsModel: "eleven_v4_turbo",
+    letterPath: "letters/2026-12-20-alignment.md",
+    letterAudioPath: "letters/2026-12-20-alignment.mp3",
     firstMessage: "Get up. Feet on the floor. Now. Talk to me."
 }
 
@@ -142,11 +148,16 @@ export const writeResources = async (resources: WakeResources): Promise<void> =>
 }
 
 /** A one-off call waiting in QStash, keyed by QStash message id. */
-const pendingSchema = z.object({ at: z.string(), reason: z.string() })
+const pendingSchema = z.object({ at: z.string(), reason: z.string(), mode: z.string().optional() })
 export type PendingCall = z.infer<typeof pendingSchema> & { messageId: string }
 
-export const addPending = async (messageId: string, at: Date, reason: string): Promise<void> => {
-    await redis().hset(KEYS.pending, { [messageId]: { at: at.toISOString(), reason } })
+export const addPending = async (
+    messageId: string,
+    at: Date,
+    reason: string,
+    mode: string
+): Promise<void> => {
+    await redis().hset(KEYS.pending, { [messageId]: { at: at.toISOString(), reason, mode } })
 }
 
 export const removePending = async (messageId: string): Promise<void> => {

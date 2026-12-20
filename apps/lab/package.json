@@ -18,10 +18,12 @@
         "@vercel/functions": "4.0.1",
         "ai": "7.0.113",
         "hono": "5.0.2",
+        "mdast-util-from-markdown": "2.1.0",
         "nanotar": "0.3.0",
         "zod": "4.6.5"
     },
     "devDependencies": {
+        "@types/mdast": "4.0.4",
         "@types/node": "catalog:",
         "typescript": "catalog:",
         "vitest": "catalog:"

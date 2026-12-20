@@ -239,3 +239,18 @@ export type Voice = {
 }
 
 export const listVoices = () => request<{ voices: Voice[] }>("GET", "/v1/voices")
+
+export const readVoice = (voiceId: string) =>
+    request<Voice>("GET", `/v1/voices/${encodeURIComponent(voiceId)}`)
+
+/**
+ * ElevenLabs refuses an instant voice clone ("cloned") on an agent that uses a custom LLM, which
+ * every call here does. A professional clone or a library voice works.
+ */
+export const assertCallVoice = async (voiceId: string): Promise<void> => {
+    const voice = await readVoice(voiceId)
+    if (voice.category === "cloned")
+        throw new Error(
+            `${voice.name} is an instant voice clone. ElevenLabs does not allow those with our own conversation model; use a professional clone or a library voice.`
+        )
+}

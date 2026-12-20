@@ -50,6 +50,10 @@ export type CallSession = {
     /** True once the caller itself ended the call, or booked the next one. */
     done: boolean
     lookups: Lookup[]
+    /** True once his letter's link was texted on this call. */
+    letterStarted: boolean
+    /** The turn on which the caller said it would play the letter. */
+    letterTurn: number | null
     /** True once a voicemail was recognised. */
     machine: boolean
     /** What was said on the call this one resumes. */
@@ -100,6 +104,8 @@ export const readSession = async (id: string): Promise<CallSession | null> => {
         plan: stored.plan === undefined ? null : String(stored.plan),
         done: isDone(stored),
         machine: stored.machine !== undefined,
+        letterStarted: stored.letterStarted !== undefined,
+        letterTurn: stored.letterTurn === undefined ? null : Number(stored.letterTurn),
         earlier: earlierSchema.parse(stored.earlier ?? []),
         turn: Number(stored.turn ?? 0),
         lookups: Object.entries(stored)
@@ -133,6 +139,14 @@ export const releaseRedial = (id: string) => redis().hdel(key(id), "redialed")
 
 export const setPlan = (id: string, plan: string) => redis().hset(key(id), { plan })
 export const setDone = (id: string) => redis().hset(key(id), { done: 1 })
+export const setLetterStarted = (id: string) => redis().hset(key(id), { letterStarted: 1 })
+export const setLetterTurn = (id: string, turn: number) =>
+    redis().hset(key(id), { letterTurn: turn })
+
+/** It said it would play the letter, and nothing was said after: the agent left to play it. */
+export const playsLetter = (session: Pick<CallSession, "letterTurn" | "turn">): boolean =>
+    session.letterTurn !== null && session.letterTurn === session.turn
+
 export const setMachine = (id: string) => redis().hset(key(id), { machine: 1 })
 export const setGoodbye = (id: string, turn: number) => redis().hset(key(id), { goodbyeTurn: turn })
 export const writeLookup = (sessionId: string, { id, ...lookup }: Lookup) =>
