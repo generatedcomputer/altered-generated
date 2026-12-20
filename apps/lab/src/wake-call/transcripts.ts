@@ -1,4 +1,4 @@
-import { access, mkdir, writeFile } from "node:fs/promises"
+import { mkdir, readdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { type Conversation, listConversations, readConversation } from "./elevenlabs.ts"
 import { markSaved } from "./memory.ts"
@@ -21,8 +21,10 @@ const localStamp = (seconds: number, timeZone: string): string =>
         new Date(seconds * 1000)
     )
 
+const ID_LENGTH = 6
+
 export const fileName = (conversation: Conversation, timeZone: string): string =>
-    `${localStamp(conversation.startedAt, timeZone).replace(" ", "-").replace(":", "")}-${conversation.id.slice(-6)}.md`
+    `${localStamp(conversation.startedAt, timeZone).replace(" ", "-").replace(":", "")}-${conversation.id.slice(-ID_LENGTH)}.md`
 
 export const toMarkdown = (conversation: Conversation, timeZone: string): string => {
     const { id, startedAt, seconds, inbound, mode, lines } = conversation
@@ -39,10 +41,12 @@ export const toMarkdown = (conversation: Conversation, timeZone: string): string
     ].join("\n\n")
 }
 
-const exists = (path: string): Promise<boolean> =>
-    access(path).then(
-        () => true,
-        () => false
+/** The calls a folder already holds, by the end of their id, whatever hour their name shows. */
+export const savedIds = (names: readonly string[]): Set<string> =>
+    new Set(
+        names
+            .filter(name => name.endsWith(".md"))
+            .map(name => name.slice(-(ID_LENGTH + ".md".length), -".md".length))
     )
 
 /** Shorter than this is a carrier's voicemail line or a hang-up, not a conversation. */
@@ -55,11 +59,13 @@ export const syncTranscripts = async (
     config: Pick<WakeConfig, "timeZone">
 ): Promise<string[]> => {
     await mkdir(folder, { recursive: true })
+    //  By id, not by name: a machine with older time zone data names the same call an hour off.
+    const already = savedIds(await readdir(folder))
     const saved: string[] = []
     for (const listed of await listConversations(agentId)) {
         if (listed.status !== "done" || listed.seconds < MIN_SECONDS) continue
+        if (already.has(listed.id.slice(-ID_LENGTH))) continue
         const path = join(folder, fileName(listed, config.timeZone))
-        if (await exists(path)) continue
         const conversation = await readConversation(listed.id)
         //  Rehearsals have no phone, and a call he never spoke on says nothing.
         if (!conversation.phone || !conversation.lines.some(line => line.role === "user")) continue
