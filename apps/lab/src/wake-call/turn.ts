@@ -3,6 +3,8 @@ import type { CallSession, Lookup } from "./session.ts"
 import { freshLookups, isPending } from "./session.ts"
 
 /** Between spoken updates while a search runs and he is quiet. */
+const LEAVING: readonly string[] = ["end_call", "play_letter"]
+
 const UPDATE_MS = 15_000
 const POLL_MS = 500
 const UPDATES = [
@@ -59,7 +61,8 @@ export async function* speakTurn<TOOLS extends ToolSet>(input: {
         for await (const part of await input.stream(session, prompt)) {
             if (part.type === "text-delta") said += part.text
             yield part
-            if (part.type === "tool-call" && part.toolName === "end_call") return
+            //  Either one hands the line back to ElevenLabs, so nothing more is said on this turn.
+            if (part.type === "tool-call" && LEAVING.includes(part.toolName)) return
         }
         if (said.trim() !== "") {
             messages.push({ role: "assistant", content: said.trim() })

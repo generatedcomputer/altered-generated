@@ -36,6 +36,15 @@ QStash (once or daily) -> POST /wake-call/dial -> Twilio -> your phone
   knowledge base held in memory, and returns at once. The turn stays open and the answer is spoken as
   soon as it lands, with a short update every 15 seconds. If he talks meanwhile, a newer turn takes over.
 
+- **His letter (D404):** the letter and its recording live in the private knowledge base (`letterPath`,
+  `letterAudioPath`). The morning call texts him a link once his plan is in, asks if he is ready, then
+  hands the line to Twilio, which plays the recording, and the call ends. In Koa mode he asks for it: the
+  link goes out at once, it plays when he is ready, and Koa comes back on the line afterwards. The voice
+  agent is off while it plays, so the recording costs no ElevenLabs credits. The page and the recording
+  are reached only by a signed link that expires (seven days for a text, an hour for a call), and are
+  never cached or indexed.
+- **Alarms in Koa mode:** on the phone, Koa can list, book (once, up to seven days ahead, or daily), and
+  cancel his calls, in morning or Koa mode, the same as `call at`, `call daily`, and `call cancel`.
 - **Memory between calls:** the server keeps each call word for word as it happens, and summarizes it the
   moment it ends (Sonnet 5.5). Every turn of a later call reads the summaries of the last ten calls within
   seven days, in one request. If he calls back before the summary is ready, the words themselves are used, so
@@ -61,6 +70,7 @@ pnpm lab call at "in 5m"               ring once, through the scheduler
 pnpm lab call at 2026-12-16T04:00      local time, or ISO with an offset
 pnpm lab call daily 04:00              ring every day
 pnpm lab call list | cancel <id>       see or cancel what is scheduled
+pnpm lab letter link                   a fresh link to his letter; `letter text` texts it to him
 pnpm lab memory                        what the next call remembers of the last ones
 pnpm lab transcripts                   save new calls to the knowledge base (sources/calls)
 pnpm lab ask <question>                search the knowledge base the way a call does

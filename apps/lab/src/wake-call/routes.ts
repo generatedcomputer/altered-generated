@@ -8,6 +8,8 @@ import { publicUrl, requireEnv } from "../env.ts"
 import { describeError, log } from "../log.ts"
 import { createCallAgent } from "./agent.ts"
 import {
+    afterAgent,
+    afterPath,
     answerCall,
     answeredPath,
     checkCall,
@@ -18,13 +20,25 @@ import {
     endedPath,
     leaveMachine,
     machinePath,
-    placeCall
+    placeCall,
+    rejoinCall,
+    rejoinPath
 } from "./calls.ts"
 import { loadKnowledge } from "./knowledge.ts"
+import { fetchLetterAudio, isValidToken, readLetter } from "./letter.ts"
+import { hasLetter } from "./letter-config.ts"
+import { renderLetterPage } from "./letter-page.ts"
 import { catchUp, describeMemories, hear, recall, replied } from "./memory.ts"
 import { chatRequestSchema, toChatCompletionStream, toModelMessages } from "./openai-compat.ts"
 import { describeFresh } from "./persona.ts"
-import { beginTurn, parseCallRequest, readSession, setGoodbye, writeLookup } from "./session.ts"
+import {
+    beginTurn,
+    parseCallRequest,
+    readSession,
+    setGoodbye,
+    setLetterTurn,
+    writeLookup
+} from "./session.ts"
 import { claimDelivery, readConfig, releaseDelivery, removePending } from "./store.ts"
 import { speakTurn } from "./turn.ts"
 import { isFromTwilio } from "./twilio.ts"
@@ -114,10 +128,13 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
     return new Response(
         toChatCompletionStream(keepReply(parts, session.id, turn), {
             model: config.llmModel,
-            forwardedTools: ["end_call"],
+            forwardedTools: ["end_call", "play_letter"],
+            //  The agent leaves the line the same way; Twilio then plays the letter.
+            forwardAs: { play_letter: "end_call" },
             startedAt,
-            onForward: async ({ outcome }) => {
-                if (outcome !== "voicemail") await setGoodbye(session.id, turn)
+            onForward: async ({ tool, outcome }) => {
+                if (tool === "play_letter") await setLetterTurn(session.id, turn)
+                else if (outcome !== "voicemail") await setGoodbye(session.id, turn)
             }
         }),
         { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } }
@@ -215,6 +232,56 @@ const onTwilio = (path: string, run: (form: Record<string, string>) => Promise<s
 const callReport = z.object({ CallSid: z.string() })
 
 onTwilio(answeredPath, async form => connectCall(callReport.parse(form).CallSid))
+
+onTwilio(afterPath, async form => afterAgent(callReport.parse(form).CallSid))
+
+onTwilio(rejoinPath, async form => {
+    const { CallSid, Direction } = callReport.extend({ Direction: z.string() }).parse(form)
+    return rejoinCall(CallSid, Direction)
+})
+
+/**
+ * His letter, by link only: the signed, expiring token is checked before anything is read. The
+ * page and its recording come from the private knowledge base on each visit and are never cached.
+ */
+const PRIVATE_PAGE = {
+    "cache-control": "private, no-store",
+    "x-robots-tag": "noindex, nofollow",
+    "referrer-policy": "no-referrer",
+    "content-security-policy":
+        "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+}
+
+const EXPIRED = "This link has expired. Ask Koa for a new one."
+
+wakeCall.get("/letter/:token", async c => {
+    const token = c.req.param("token")
+    if (!isValidToken(token, new Date())) return c.text(EXPIRED, 404, PRIVATE_PAGE)
+    const config = await readConfig()
+    if (!hasLetter(config)) return c.text("No letter is set up.", 404, PRIVATE_PAGE)
+    log("wake-call.letter-opened")
+    const page = renderLetterPage(await readLetter(config), `${token}/audio.mp3`)
+    return c.html(page, 200, PRIVATE_PAGE)
+})
+
+const PASSED_THROUGH = ["content-length", "content-range", "accept-ranges", "etag", "last-modified"]
+
+wakeCall.get("/letter/:token/audio.mp3", async c => {
+    if (!isValidToken(c.req.param("token"), new Date())) return c.text(EXPIRED, 404, PRIVATE_PAGE)
+    const config = await readConfig()
+    if (!hasLetter(config)) return c.text("No letter is set up.", 404, PRIVATE_PAGE)
+    const upstream = await fetchLetterAudio(config, c.req.header("range"))
+    const headers = new Headers({
+        "content-type": "audio/mpeg",
+        "cache-control": "private, max-age=3600",
+        "x-robots-tag": "noindex"
+    })
+    for (const name of PASSED_THROUGH) {
+        const value = upstream.headers.get(name)
+        if (value !== null) headers.set(name, value)
+    }
+    return new Response(upstream.body, { status: upstream.status, headers })
+})
 
 onTwilio(machinePath, async form => {
     const { CallSid, AnsweredBy } = callReport.extend({ AnsweredBy: z.string() }).parse(form)

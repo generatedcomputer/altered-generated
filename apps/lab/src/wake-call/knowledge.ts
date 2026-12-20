@@ -14,15 +14,20 @@ const GITHUB_TIMEOUT_MS = 10_000
 const DIGEST_TIMEOUT_MS = 60_000
 const RECENT_DECISIONS = 12
 
-export const githubFetch = async (path: string, accept: string): Promise<Response> => {
+export const githubFetch = async (
+    path: string,
+    accept: string,
+    options: { timeoutMs?: number; headers?: Record<string, string> } = {}
+): Promise<Response> => {
     const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/${path}`, {
         headers: {
             authorization: `Bearer ${requireEnv("KB_GITHUB_TOKEN")}`,
             accept,
             "user-agent": "lab-server",
-            "x-github-api-version": "2022-11-28"
+            "x-github-api-version": "2022-11-28",
+            ...options.headers
         },
-        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS)
+        signal: AbortSignal.timeout(options.timeoutMs ?? GITHUB_TIMEOUT_MS)
     })
     if (!response.ok) throw new Error(`GitHub ${path} failed with ${response.status}`)
     return response

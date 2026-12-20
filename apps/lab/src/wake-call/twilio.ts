@@ -45,6 +45,16 @@ export const dial = async (input: {
     return sid
 }
 
+/** Texts his own phone from our number. Nothing else is ever texted, and only to him. */
+export const textOperator = async (body: string): Promise<string> => {
+    const { sid } = (await twilio("Messages.json", {
+        From: requireEnv("TWILIO_PHONE_NUMBER"),
+        To: requireEnv("OPERATOR_PHONE_NUMBER"),
+        Body: body
+    })) as { sid: string }
+    return sid
+}
+
 export const callStatus = async (callSid: string): Promise<string> =>
     ((await twilio(`Calls/${encodeURIComponent(callSid)}.json`)) as { status: string }).status
 

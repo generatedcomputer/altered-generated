@@ -80,6 +80,19 @@ export const parseWhen = (input: string, now: Date, timeZone: string): Date => {
     )
 }
 
+/** The local time of day a daily UTC cron from `dailyCronUtc` rings at, for example "5:00 a.m.". */
+export const cronLocalTime = (cron: string, now: Date, timeZone: string): string => {
+    const match = /^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(cron.trim())
+    if (!match) return `cron "${cron}" UTC`
+    const at = new Date(now)
+    at.setUTCHours(Number(match[2]), Number(match[1]), 0, 0)
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone,
+        hour: "numeric",
+        minute: "2-digit"
+    }).format(at)
+}
+
 /**
  * A daily cron in UTC for a local `HH:mm`.
  *

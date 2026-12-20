@@ -5,10 +5,19 @@ import { hasToolCall, isStepCount, type StopCondition, ToolLoopAgent, tool } fro
 import { z } from "zod"
 import { requireEnv } from "../env.ts"
 import { describeError, log } from "../log.ts"
+import { cancelAlarm, describeAlarms, listAlarms, setAlarm } from "./alarms.ts"
 import { scheduleCallback } from "./calls.ts"
+import { hasLetter, textLetterLink } from "./letter.ts"
 import { buildInstructions } from "./persona.ts"
 import { research } from "./research.ts"
-import { type CallSession, modeSchema, setDone, setPlan, writeLookup } from "./session.ts"
+import {
+    type CallSession,
+    modeSchema,
+    setDone,
+    setLetterStarted,
+    setPlan,
+    writeLookup
+} from "./session.ts"
 import { recordWake, type WakeConfig } from "./store.ts"
 import { formatLocal, parseWhen } from "./time.ts"
 
@@ -22,7 +31,67 @@ const callTools = (config: WakeConfig, now: Date, session: CallSession) => {
     let searching = false
     //  Without a phone behind it, a conversation must not book calls or log a morning.
     const isRehearsal = session.callSid === null
+    const startLetter = async (): Promise<boolean> => {
+        const texted = isRehearsal || (await textLetterLink(new Date()))
+        await setLetterStarted(session.id)
+        return texted
+    }
+    const whenSchema = z
+        .string()
+        .describe(
+            'Daily: "HH:mm" in his time, 24 hour. Once: an ISO time with the current offset, or "in 2h 30m".'
+        )
+    const repeatSchema = z.enum(["once", "daily"])
     return {
+        text_letter: tool({
+            description:
+                "Text him the link to his letter, to read along. Use as soon as he asks for his letter.",
+            inputSchema: z.object({}),
+            execute: async () =>
+                (await startLetter())
+                    ? "Texted. Now ask if he is ready to listen."
+                    : "The text failed. Tell him, and offer to play it anyway."
+        }),
+        play_letter: tool({
+            description:
+                "Play the recording of his letter, once he said he is ready. Say a short line first.",
+            inputSchema: z.object({
+                reason: z.string().describe("Three words or fewer."),
+                message: z
+                    .string()
+                    .describe("A short line before it plays. Spoken only if you said nothing.")
+            }),
+            //  Never produced here: the call leaves the voice agent, and Twilio plays the file.
+            outputSchema: z.string()
+        }),
+        list_alarms: tool({
+            description: "See every call booked to him: one-offs and daily calls.",
+            inputSchema: z.object({}),
+            execute: async () => describeAlarms(await listAlarms(), new Date(), config.timeZone)
+        }),
+        set_alarm: tool({
+            description: "Book a call to him, once or every day.",
+            inputSchema: z.object({
+                repeat: repeatSchema,
+                at: whenSchema,
+                mode: modeSchema.describe(
+                    "morning: the wake-up call that rings until he is up. koa: a normal call."
+                ),
+                note: z.string().describe("What the call is for, in a few words.")
+            }),
+            execute: async alarm =>
+                isRehearsal
+                    ? "Booked (rehearsal, nothing was booked)."
+                    : setAlarm(alarm, new Date(), config.timeZone)
+        }),
+        cancel_alarm: tool({
+            description: "Cancel one booked call, named by when it rings.",
+            inputSchema: z.object({ repeat: repeatSchema, at: whenSchema }),
+            execute: async wanted =>
+                isRehearsal
+                    ? "Cancelled (rehearsal, nothing was cancelled)."
+                    : cancelAlarm(wanted, new Date(), config.timeZone)
+        }),
         look_up: tool({
             description:
                 "Search his knowledge base in the background for one specific question. Returns at once; the answer reaches you on a later turn.",
@@ -70,7 +139,10 @@ const callTools = (config: WakeConfig, now: Date, session: CallSession) => {
             execute: async ({ plan }) => {
                 await setPlan(session.id, plan)
                 if (!isRehearsal) await recordWake(plan)
-                return "Recorded."
+                if (!hasLetter(config) || session.letterStarted) return "Recorded."
+                //  He is up, so the letter starts now: the link goes out without asking.
+                const texted = await startLetter()
+                return `Recorded. ${texted ? "His letter's link was just texted to him." : "Texting him his letter's link failed; it can still be played."} Tell him, and ask if he is ready to hear it.`
             }
         }),
         schedule_callback: tool({
@@ -115,16 +187,44 @@ const callTools = (config: WakeConfig, now: Date, session: CallSession) => {
     }
 }
 
-/** Tools that need no follow-up once he has been answered; another step would talk twice. */
-const QUIET_TOOLS: readonly string[] = ["confirm_awake", "look_up"]
+type CallTools = ReturnType<typeof callTools>
 
-const spokeAlready: StopCondition<ReturnType<typeof callTools>> = ({ steps }) => {
-    const last = steps.at(-1)
-    return (
-        last !== undefined &&
-        last.text.trim() !== "" &&
-        last.toolCalls.every(call => QUIET_TOOLS.includes(call.toolName))
-    )
+/**
+ * Stops once the turn has said something and only quiet tools ran; another step would talk
+ * twice. A tool whose result he should hear, like the alarms or a sent text, is not quiet.
+ */
+const spokeAlready =
+    (quiet: readonly string[]): StopCondition<CallTools> =>
+    ({ steps }) => {
+        const last = steps.at(-1)
+        return (
+            last !== undefined &&
+            last.text.trim() !== "" &&
+            last.toolCalls.every(call => quiet.includes(call.toolName))
+        )
+    }
+
+/** Which tools a turn may use, from what has already happened on the call. */
+export const toolsFor = (
+    session: Pick<CallSession, "request" | "plan" | "letterStarted">,
+    { silent, letter }: { silent: boolean; letter: boolean }
+): (keyof CallTools)[] => {
+    //  Going quiet is not a goodbye in Koa mode. A dead line is hung up after 90 seconds.
+    const ending: (keyof CallTools)[] = session.request.mode === "koa" && silent ? [] : ["end_call"]
+    const playing: (keyof CallTools)[] = letter && session.letterStarted ? ["play_letter"] : []
+    if (session.request.mode === "morning")
+        return session.plan === null
+            ? ["confirm_awake", "look_up", "schedule_callback", "end_call"]
+            : ["look_up", "schedule_callback", ...playing, ...ending]
+    return [
+        "look_up",
+        "list_alarms",
+        "set_alarm",
+        "cancel_alarm",
+        ...(letter ? (["text_letter"] as const) : []),
+        ...playing,
+        ...ending
+    ]
 }
 
 /**
@@ -144,12 +244,12 @@ export const createCallAgent = (
         ),
         instructions: buildInstructions(config, now, session, recent),
         tools: callTools(config, now, session),
-        activeTools:
-            session.request.mode === "morning" && session.plan === null
-                ? ["confirm_awake", "look_up", "schedule_callback", "end_call"]
-                : session.request.mode === "koa" && silent
-                  ? //  Going quiet is not a goodbye. A dead line is hung up after 90 seconds.
-                    ["look_up", "schedule_callback"]
-                  : ["look_up", "schedule_callback", "end_call"],
-        stopWhen: [isStepCount(5), hasToolCall("end_call"), spokeAlready]
+        activeTools: toolsFor(session, { silent, letter: hasLetter(config) }),
+        stopWhen: [
+            isStepCount(5),
+            hasToolCall("end_call"),
+            hasToolCall("play_letter"),
+            //  With a letter to offer, confirming he is up is followed by telling him about it.
+            spokeAlready(hasLetter(config) ? ["look_up"] : ["confirm_awake", "look_up"])
+        ]
     })

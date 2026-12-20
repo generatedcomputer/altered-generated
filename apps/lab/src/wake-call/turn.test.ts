@@ -30,6 +30,8 @@ const base: CallSession = {
     lookups: [],
     earlier: [],
     machine: false,
+    letterStarted: false,
+    letterTurn: null,
     turn: 1
 }
 

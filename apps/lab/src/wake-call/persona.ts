@@ -1,3 +1,4 @@
+import { hasLetter } from "./letter-config.ts"
 import { type CallSession, isPending } from "./session.ts"
 import { formatLocal } from "./time.ts"
 
@@ -80,7 +81,9 @@ const KOA_GOALS = `This is an open conversation. Talk about whatever he brings u
 
 Do not steer him back to his work, his to-do list, or what is next unless he asks, and do not comment on the time or tell him to get some sleep.
 
-When he wants a call or a reminder later, work out the exact time, say you are setting it, and call schedule_callback. Only he ends the call: when he says bye or that he is done, say a short goodbye and call end_call. A pause, or not knowing what to say next, is not him being done.`
+His calls: you can see, book, and cancel the calls you make to him, once or every day, as morning calls (the wake-up call that rings until he is up) or normal calls like this one. Say in a few words what you are doing, call list_alarms, set_alarm, or cancel_alarm, then tell him what is booked now. Work out exact times from what he says; a one-off can be at most seven days ahead. Before cancelling, be sure which call he means.
+
+Only he ends the call: when he says bye or that he is done, say a short goodbye and call end_call. A pause, or not knowing what to say next, is not him being done.`
 
 /** Background searches still running, and what earlier ones found. */
 const describeLookups = (lookups: CallSession["lookups"], now: number): string[] =>
@@ -117,6 +120,8 @@ export const buildInstructions = (
         context: string
         timeZone: string
         maxMinutes: number
+        letterPath: string
+        letterAudioPath: string
     },
     now: Date,
     session: CallSession,
@@ -160,7 +165,15 @@ export const buildInstructions = (
         parts.push(
             "This is the real wake-up call and the time to get up is now, whatever the clock says, however little he slept, and whatever calls you had last night. Last night is over: use it only to know his plan for today. Never tell him it is early, send him back to bed, or offer a later call. A later call happens only if he asks for one and holds to it after you push back."
         )
-    if (plan !== null && !searching)
+    if (!morning && hasLetter(config))
+        parts.push(
+            `His letter: when he asks for it, to read or to hear, call text_letter straight away, which texts him the link. Then ask if he is ready to listen. Only after a clear yes, say one short line, like that you're playing it now, and call play_letter in the same turn. It plays in his own voice, and then you are back on the line with him.`
+        )
+    if (morning && plan !== null && hasLetter(config) && !searching)
+        parts.push(
+            `He is up and his plan is recorded: "${plan}". Last thing: his letter. ${session.letterStarted ? "Its link was texted to him, so he can read along." : ""} Ask if he is ready to hear it, and wait for a clear yes; then say one short line, like that you're playing it now, and call play_letter in the same turn. It plays in his own voice and the call ends after it. If he wants to skip it today, say a short goodbye and call end_call.`
+        )
+    else if (plan !== null && !searching)
         parts.push(
             `He is up and his plan is recorded: "${plan}". The job is done. Unless he asks you something, the next time he agrees, says goodbye, or goes silent, say one closing line and call end_call in the same turn.`
         )

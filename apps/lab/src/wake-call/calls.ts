@@ -3,7 +3,9 @@ import { publicUrl, requireEnv } from "../env.ts"
 import { log } from "../log.ts"
 import { answerBrief, comebackBrief, prepareBrief } from "./brief.ts"
 import { listConversations, readConversation, registerCall } from "./elevenlabs.ts"
-import { catchUp, forget, summarizeCall } from "./memory.ts"
+import { hasLetter, letterAudioUrl, letterToken, readLetter } from "./letter.ts"
+import { escapeHtml, letterBody } from "./letter-page.ts"
+import { catchUp, forget, readWords, summarizeCall } from "./memory.ts"
 import {
     afterCall,
     type CallMode,
@@ -12,11 +14,13 @@ import {
     claimRedial,
     createSession,
     type EarlierLine,
+    playsLetter,
     readSession,
     readSessionByCall,
     readStop,
     releaseRedial,
     setCallSid,
+    setLetterStarted,
     setMachine,
     wantsRedial
 } from "./session.ts"
@@ -39,6 +43,23 @@ import { callStatus, dial, hangUp } from "./twilio.ts"
 export const answeredPath = "/wake-call/answered"
 export const machinePath = "/wake-call/machine"
 export const endedPath = "/wake-call/ended"
+/** Where Twilio goes when the voice agent leaves the line. */
+export const afterPath = "/wake-call/after"
+/** Where Koa comes back after the letter has played. */
+export const rejoinPath = "/wake-call/rejoin"
+
+const twiml = (verbs: string): string =>
+    `<?xml version="1.0" encoding="UTF-8"?><Response>${verbs}</Response>`
+
+/**
+ * The voice agent's TwiML, then a visit to us when the agent leaves the line. Twilio carries on
+ * after <Connect> once the stream closes, so the call can play the letter or simply end.
+ */
+export const withAfter = (agentTwiml: string): string => {
+    const parts = agentTwiml.split("</Response>")
+    if (parts.length !== 2) throw new Error("Unexpected TwiML from ElevenLabs")
+    return `${parts[0]}<Redirect method="POST">${publicUrl()}${afterPath}</Redirect></Response>${parts[1]}`
+}
 
 const ring = async (
     request: CallRequest,
@@ -99,16 +120,18 @@ export const resumeCall = async (opener: string): Promise<string> => {
 export const connectCall = async (callSid: string): Promise<string> => {
     const session = await readSessionByCall(callSid)
     if (session === null) throw new Error(`No call session for ${callSid}`)
-    return registerCall({
-        agentId: await agentId(),
-        from: requireEnv("TWILIO_PHONE_NUMBER"),
-        to: requireEnv("OPERATOR_PHONE_NUMBER"),
-        direction: "outbound",
-        firstMessage: session.brief.opener,
-        voiceId: voiceFor(await readConfig(), session.request.mode),
-        sessionId: session.id,
-        mode: session.request.mode
-    })
+    return withAfter(
+        await registerCall({
+            agentId: await agentId(),
+            from: requireEnv("TWILIO_PHONE_NUMBER"),
+            to: requireEnv("OPERATOR_PHONE_NUMBER"),
+            direction: "outbound",
+            firstMessage: session.brief.opener,
+            voiceId: voiceFor(await readConfig(), session.request.mode),
+            sessionId: session.id,
+            mode: session.request.mode
+        })
+    )
 }
 
 /** He rang us: Koa answers, with nothing slow in the way. */
@@ -129,7 +152,63 @@ export const answerCall = async (
         sessionId,
         mode: request.mode
     })
-    return { twiml, sessionId }
+    return { twiml: withAfter(twiml), sessionId }
+}
+
+const LETTER_MINUTES = 60
+
+/**
+ * The voice agent left the line. If it left to play his letter, play it: then Koa comes back,
+ * and a morning call ends there, its job done. Otherwise the call is over.
+ */
+export const afterAgent = async (callSid: string): Promise<string> => {
+    const session = await readSessionByCall(callSid)
+    if (session === null || !playsLetter(session)) return twiml("<Hangup/>")
+    const audio = letterAudioUrl(letterToken(new Date(), LETTER_MINUTES * 60_000))
+    const next =
+        session.request.mode === "koa"
+            ? `<Redirect method="POST">${publicUrl()}${rejoinPath}</Redirect>`
+            : "<Hangup/>"
+    log("wake-call.letter-playing", { mode: session.request.mode })
+    return twiml(`<Play>${escapeHtml(audio)}</Play>${next}`)
+}
+
+const BACK_LINES = ["That's the letter.", "And that's the letter.", "That's it, that's the letter."]
+
+/** Koa is back after the letter, as a new conversation that remembers the one before it. */
+export const rejoinCall = async (callSid: string, direction: string): Promise<string> => {
+    const previous = await readSessionByCall(callSid)
+    if (previous === null) throw new Error(`No call session for ${callSid}`)
+    const [config, words, agent] = await Promise.all([
+        readConfig(),
+        readWords(previous.id),
+        agentId()
+    ])
+    const letter = hasLetter(config) ? letterBody(await readLetter(config)) : ""
+    const request: CallRequest = {
+        mode: "koa",
+        reason: `the recording of his letter just finished playing, in his own voice, and you are back on the line with him. Do not read it out again. The letter:\n${letter}`,
+        attempt: 1
+    }
+    const brief = {
+        ...(await answerBrief()),
+        opener: BACK_LINES[Math.floor(Math.random() * BACK_LINES.length)] ?? "That's the letter."
+    }
+    const sessionId = await createSession(request, brief, [...previous.earlier, ...words])
+    await Promise.all([setLetterStarted(sessionId), setCallSid(sessionId, callSid)])
+    const inbound = direction === "inbound"
+    return withAfter(
+        await registerCall({
+            agentId: agent,
+            from: requireEnv(inbound ? "OPERATOR_PHONE_NUMBER" : "TWILIO_PHONE_NUMBER"),
+            to: requireEnv(inbound ? "TWILIO_PHONE_NUMBER" : "OPERATOR_PHONE_NUMBER"),
+            direction: inbound ? "inbound" : "outbound",
+            firstMessage: brief.opener,
+            voiceId: voiceFor(config, request.mode),
+            sessionId,
+            mode: request.mode
+        })
+    )
 }
 
 /** A machine picked up: hang up before anything is left on it. The end of the call redials. */
@@ -217,7 +296,7 @@ export const scheduleOnce = async (at: Date, request: CallRequest): Promise<stri
         notBefore: Math.floor(at.getTime() / 1000),
         retries: 2
     })
-    await addPending(messageId, at, reason)
+    await addPending(messageId, at, reason, request.mode)
     log("wake-call.scheduled", { messageId, at: at.toISOString(), reason })
     return messageId
 }
