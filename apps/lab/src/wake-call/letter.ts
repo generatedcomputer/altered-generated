@@ -53,15 +53,11 @@ const contentsPath = (path: string): string =>
 export const readLetter = async (config: Pick<WakeConfig, "letterPath">): Promise<string> =>
     (await githubFetch(contentsPath(config.letterPath), "application/vnd.github.raw+json")).text()
 
-/** Streamed straight through, so its size is no concern. Byte ranges pass through for Safari. */
-export const fetchLetterAudio = (
-    config: Pick<WakeConfig, "letterAudioPath">,
-    range: string | undefined
-): Promise<Response> =>
+/** Streamed straight through, so its size is no concern. GitHub ignores byte ranges, so they are cut here. */
+export const fetchLetterAudio = (config: Pick<WakeConfig, "letterAudioPath">): Promise<Response> =>
     githubFetch(contentsPath(config.letterAudioPath), "application/vnd.github.raw+json", {
         //  Long enough for a slow listener to finish streaming; the first byte comes in under one.
-        timeoutMs: 5 * 60 * 1000,
-        headers: range === undefined ? {} : { range }
+        timeoutMs: 5 * 60 * 1000
     })
 
 /** Texts him a fresh link. Returns false when Twilio refused it; the call carries on either way. */
@@ -75,4 +71,43 @@ export const textLetterLink = async (now: Date): Promise<boolean> => {
         log("wake-call.letter-text-failed", { error: String(error) })
         return false
     }
+}
+
+/** One byte range from a Range header, or null to send the whole file. Throws when unsatisfiable. */
+export const parseRange = (
+    header: string | undefined,
+    total: number
+): { start: number; end: number } | null => {
+    if (header === undefined) return null
+    const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+    if (!match || (match[1] === "" && match[2] === "")) return null
+    const [, from = "", to = ""] = match
+    const start = from === "" ? Math.max(0, total - Number(to)) : Number(from)
+    const end = from === "" || to === "" ? total - 1 : Math.min(Number(to), total - 1)
+    if (start > end || start >= total) throw new RangeError(`Cannot serve ${header} of ${total}`)
+    return { start, end }
+}
+
+/** Passes on only `start` to `end` of a stream, and stops reading once it has them. */
+export const sliceStream = (
+    body: ReadableStream<Uint8Array>,
+    { start, end }: { start: number; end: number }
+): ReadableStream<Uint8Array> => {
+    const reader = body.getReader()
+    let offset = 0
+    return new ReadableStream({
+        async pull(controller) {
+            const { done, value } = await reader.read()
+            if (done) return controller.close()
+            const from = Math.max(start - offset, 0)
+            const to = Math.min(end + 1 - offset, value.length)
+            offset += value.length
+            if (to > from) controller.enqueue(value.subarray(from, to))
+            if (offset > end) {
+                controller.close()
+                await reader.cancel()
+            }
+        },
+        cancel: reason => reader.cancel(reason)
+    })
 }

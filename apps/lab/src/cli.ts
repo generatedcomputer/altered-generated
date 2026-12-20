@@ -12,7 +12,13 @@ import {
     scheduleDaily,
     scheduleOnce
 } from "./wake-call/calls.ts"
-import { createAgent, createSecret, listVoices, updateAgent } from "./wake-call/elevenlabs.ts"
+import {
+    assertCallVoice,
+    createAgent,
+    createSecret,
+    listVoices,
+    updateAgent
+} from "./wake-call/elevenlabs.ts"
 import { loadKnowledge } from "./wake-call/knowledge.ts"
 import { letterToken, letterUrl, textLetterLink } from "./wake-call/letter.ts"
 import { catchUp, describeMemories, recall } from "./wake-call/memory.ts"
@@ -119,12 +125,14 @@ const setKey = async (
     if (key === undefined || !keys.includes(key))
         throw new Error(`Usage: ${usage}. Keys: ${keys.join(", ")}`)
     const config = configSchema.parse({ ...(await readConfig()), [key]: value })
-    await writeConfig(config)
+    if (key === "voiceId" || key === "koaVoiceId") await assertCallVoice(String(value))
+    //  The agent first: if ElevenLabs refuses the change, nothing is saved.
     const synced =
         (AGENT_KEYS as readonly string[]).includes(key) &&
         (await readResources()).agentId !== undefined
             ? ` ${await syncAgent(config)}`
             : ""
+    await writeConfig(config)
     return `Set ${key}.${synced}`
 }
 

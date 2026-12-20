@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { toolsFor } from "./agent.ts"
 import { withAfter } from "./calls.ts"
-import { isValidToken, letterToken } from "./letter.ts"
+import { isValidToken, letterToken, parseRange, sliceStream } from "./letter.ts"
 import { letterBody, letterTitle, renderLetterPage, renderMarkdown } from "./letter-page.ts"
 import { buildInstructions, DEFAULT_KOA_PERSONA, DEFAULT_PERSONA } from "./persona.ts"
 import { type CallSession, parseCallRequest, playsLetter } from "./session.ts"
@@ -29,6 +29,35 @@ describe("letter links", () => {
         const token = letterToken(now)
         vi.stubEnv("LAB_LLM_SECRET", "another")
         expect(isValidToken(token, now)).toBe(false)
+    })
+})
+
+describe("byte ranges of the recording", () => {
+    it("reads the forms Safari sends, and refuses what cannot be served", () => {
+        expect(parseRange(undefined, 100)).toBeNull()
+        expect(parseRange("bytes=0-1", 100)).toEqual({ start: 0, end: 1 })
+        expect(parseRange("bytes=90-", 100)).toEqual({ start: 90, end: 99 })
+        expect(parseRange("bytes=-10", 100)).toEqual({ start: 90, end: 99 })
+        expect(parseRange("bytes=0-500", 100)).toEqual({ start: 0, end: 99 })
+        expect(() => parseRange("bytes=100-", 100)).toThrow()
+    })
+
+    it("cuts exactly those bytes out of chunks of any size", async () => {
+        const chunks = [
+            new Uint8Array([0, 1, 2]),
+            new Uint8Array([3, 4]),
+            new Uint8Array([5, 6, 7])
+        ]
+        const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+                for (const chunk of chunks) controller.enqueue(chunk)
+                controller.close()
+            }
+        })
+        const bytes = new Uint8Array(
+            await new Response(sliceStream(body, { start: 2, end: 5 })).arrayBuffer()
+        )
+        expect([...bytes]).toEqual([2, 3, 4, 5])
     })
 })
 

@@ -25,7 +25,7 @@ import {
     rejoinPath
 } from "./calls.ts"
 import { loadKnowledge } from "./knowledge.ts"
-import { fetchLetterAudio, isValidToken, readLetter } from "./letter.ts"
+import { fetchLetterAudio, isValidToken, parseRange, readLetter, sliceStream } from "./letter.ts"
 import { hasLetter } from "./letter-config.ts"
 import { renderLetterPage } from "./letter-page.ts"
 import { catchUp, describeMemories, hear, recall, replied } from "./memory.ts"
@@ -264,15 +264,19 @@ wakeCall.get("/letter/:token", async c => {
     return c.html(page, 200, PRIVATE_PAGE)
 })
 
-const PASSED_THROUGH = ["content-length", "content-range", "accept-ranges", "etag", "last-modified"]
+const PASSED_THROUGH = ["etag", "last-modified"]
 
 wakeCall.get("/letter/:token/audio.mp3", async c => {
     if (!isValidToken(c.req.param("token"), new Date())) return c.text(EXPIRED, 404, PRIVATE_PAGE)
     const config = await readConfig()
     if (!hasLetter(config)) return c.text("No letter is set up.", 404, PRIVATE_PAGE)
-    const upstream = await fetchLetterAudio(config, c.req.header("range"))
+    const upstream = await fetchLetterAudio(config)
+    const total = Number(upstream.headers.get("content-length"))
+    if (upstream.body === null || !Number.isFinite(total) || total === 0)
+        throw new Error("The letter's recording came back empty")
     const headers = new Headers({
         "content-type": "audio/mpeg",
+        "accept-ranges": "bytes",
         "cache-control": "private, max-age=3600",
         "x-robots-tag": "noindex"
     })
@@ -280,7 +284,20 @@ wakeCall.get("/letter/:token/audio.mp3", async c => {
         const value = upstream.headers.get(name)
         if (value !== null) headers.set(name, value)
     }
-    return new Response(upstream.body, { status: upstream.status, headers })
+    let range: ReturnType<typeof parseRange>
+    try {
+        range = parseRange(c.req.header("range"), total)
+    } catch {
+        await upstream.body.cancel()
+        return c.body(null, 416, { "content-range": `bytes */${total}` })
+    }
+    if (range === null) {
+        headers.set("content-length", String(total))
+        return new Response(upstream.body, { status: 200, headers })
+    }
+    headers.set("content-range", `bytes ${range.start}-${range.end}/${total}`)
+    headers.set("content-length", String(range.end - range.start + 1))
+    return new Response(sliceStream(upstream.body, range), { status: 206, headers })
 })
 
 onTwilio(machinePath, async form => {
