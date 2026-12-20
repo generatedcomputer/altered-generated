@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { fileName, toMarkdown } from "./transcripts.ts"
+import { fileName, savedIds, toMarkdown } from "./transcripts.ts"
 
 describe("transcripts", () => {
     const call = {
@@ -19,6 +19,12 @@ describe("transcripts", () => {
 
     it("names a file by his local time, and the same call always the same way", () => {
         expect(fileName(call, "America/Edmonton")).toMatch(/^2026-12-14-2[23]13-123456\.md$/)
+    })
+
+    it("knows a saved call by its id, whatever hour its name shows", () => {
+        const ids = savedIds(["2026-12-14-2213-123456.md", "notes.txt"])
+        expect(ids.has("123456")).toBe(true)
+        expect(ids.size).toBe(1)
     })
 
     it("keeps every word and says whose it is", () => {
