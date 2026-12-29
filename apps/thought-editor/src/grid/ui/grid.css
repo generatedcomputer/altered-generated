@@ -84,7 +84,7 @@
         display: flex;
         flex-direction: column;
 
-        font-family: "Geist Mono Variable", monospace;
+        font-family: "Geist Mono Variable", ui-monospace, monospace;
         font-weight: 500;
         font-size: 12px;
         line-height: var(--lh);
