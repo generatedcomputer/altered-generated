@@ -136,7 +136,7 @@ const morningRules = (
     const onLine = (now.getTime() - Date.parse(session.startedAt)) / 60_000
     const stay =
         onLine < config.stallMinutes
-            ? "You stay on the line until he is up. Never hang up on him yourself and never say you will call back later."
+            ? "You stay on the line until he is up. Never hang up on him yourself and never say you will call back later. Once he is up and has named his first block, call confirm_awake before any goodbye: hanging up without it rings him straight back."
             : `You have been on the line ${Math.floor(onLine)} minutes and he is still not up. Tell him in a few words that you are hanging up and ringing straight back, then call end_call with outcome "done" in the same turn. His phone rings again at once.`
     return [
         "This is the real wake-up call and the time to get up is now, whatever the clock says and whatever calls you had last night. Last night is over: use it only to know his plan for today. Never tell him it is early or send him back to bed.",
