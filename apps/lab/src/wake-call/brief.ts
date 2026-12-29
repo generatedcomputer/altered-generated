@@ -18,11 +18,13 @@ const generatedSchema = z.object({
     mood: z.string().describe("The caller's mood today, in a few words."),
     angles: z
         .array(z.string())
-        .describe("Three different points to work into the call, as notes, not lines to read out."),
+        .describe(
+            "Three different points to work into the call, as notes, not lines to read out. On a wake-up call, each is a hook: a question about his work he will want to think about or argue with, an idea or open decision from his notes, or something today he is looking forward to."
+        ),
     comebacks: z
         .array(z.string())
         .describe(
-            "Five different opening lines for ringing him again after he missed, declined, or hung up on the last call. Short. Do not say which of those happened."
+            "Five different opening lines for ringing him again after he missed, declined, or hung up on the last call. Short. Do not say which of those happened. On a wake-up call, each opens with a different hook, a question or something interesting, never just an order to get up."
         )
 })
 
@@ -44,9 +46,9 @@ export const answerBrief = async (): Promise<WakeBrief> => ({
 })
 
 const COMEBACKS = [
-    "Me again. Get up.",
-    "Still here. Feet on the floor.",
-    "I'm going to keep calling. Get up."
+    "Me again. Quick question, and you have to be standing to answer it.",
+    "Okay, new deal. Sit up and tell me the first thing you're building today.",
+    "Still here. What's the one thing you'd be mad about not getting done today?"
 ]
 
 /** The same plan with a new first line. The time stays, so `call stop` covers the whole chain. */
@@ -87,7 +89,7 @@ export const prepareBrief = async (
             ),
             output: Output.object({ schema: generatedSchema }),
             abortSignal: AbortSignal.timeout(BRIEF_TIMEOUT_MS),
-            system: `You plan ${morning ? "a personal wake-up phone call. He is asleep in bed and the opener has to get him up, whatever the clock says. The caller has no name: never say Koa, and do not mention that he booked or asked for the call" : "the start of an open phone conversation; the opener is a short, casual hello that says why you are calling if there is a reason, and the angles are things worth raising if he has nothing in mind. Do not mention the time of day or sleep"}. The caller:\n\n${morning ? config.persona : config.koaPersona}\n\n${PLAIN_SPEECH}\n\nWrite for the ear: no markdown, no emoji. Be specific to today. Use only facts given here, and never work out a number of days.`,
+            system: `You plan ${morning ? "a personal wake-up phone call. He is asleep in bed and the call has to get him up, whatever the clock says. Orders repeated every morning stop working on him, so the opener wakes his mind first: a hook from his work that he will want to answer, with getting up worked in. The caller has no name: never say Koa, and do not mention that he booked or asked for the call" : "the start of an open phone conversation; the opener is a short, casual hello that says why you are calling if there is a reason, and the angles are things worth raising if he has nothing in mind. Do not mention the time of day or sleep"}. The caller:\n\n${morning ? config.persona : config.koaPersona}\n\n${PLAIN_SPEECH}\n\nWrite for the ear: no markdown, no emoji. Be specific to today. Use only facts given here, and never work out a number of days.`,
             prompt: [
                 `It is ${formatLocal(now, config.timeZone)}. Why this call is happening: ${reason}.`,
                 `About him:\n${config.context.trim() || "Nothing provided."}`,

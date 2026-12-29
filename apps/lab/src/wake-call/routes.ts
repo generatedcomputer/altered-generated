@@ -35,15 +35,18 @@ import {
     beginTurn,
     parseCallRequest,
     readSession,
+    setDone,
     setGoodbye,
     setLetterTurn,
     writeLookup
 } from "./session.ts"
-import { claimDelivery, readConfig, releaseDelivery, removePending } from "./store.ts"
+import { claimDelivery, readConfig, recordWake, releaseDelivery, removePending } from "./store.ts"
 import { speakTurn } from "./turn.ts"
-import { isFromTwilio } from "./twilio.ts"
+import { hangUp, isFromTwilio } from "./twilio.ts"
 
 export const wakeCall = new Hono()
+
+const STALL_GRACE_MINUTES = 2
 
 /** Constant-time bearer check. Fails closed when the secret is missing or empty. */
 const hasLlmSecret = (header: string | undefined): boolean => {
@@ -81,6 +84,20 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
         return c.json({ error: "unknown call" }, 403)
     }
     const turn = await beginTurn(session.id)
+    //  The caller is told to hang up and ring back once a morning call stalls. If it has not
+    //  within a couple of minutes more, the server does it, and the ringtone takes over.
+    const onLine = (Date.now() - Date.parse(session.startedAt)) / 60_000
+    if (
+        session.request.mode === "morning" &&
+        session.plan === null &&
+        !session.done &&
+        session.callSid !== null &&
+        onLine > config.stallMinutes + STALL_GRACE_MINUTES
+    ) {
+        log("wake-call.stall-hangup", { minutes: Math.floor(onLine) })
+        await hangUp(session.callSid)
+        return c.json({ error: "hung up to ring again" }, 409)
+    }
     const spoken = toModelMessages(parsed.data.messages)
     const messages = [...session.earlier, ...spoken]
     const call = { id: session.id, at: session.startedAt, mode: session.request.mode }
@@ -132,9 +149,14 @@ wakeCall.on("POST", ["/llm", "/llm/chat/completions", "/llm/v1/chat/completions"
             //  The agent leaves the line the same way; Twilio then plays the letter.
             forwardAs: { play_letter: "end_call" },
             startedAt,
-            onForward: async ({ tool, outcome }) => {
+            onForward: async ({ tool, outcome, args }) => {
                 if (tool === "play_letter") await setLetterTurn(session.id, turn)
-                else if (outcome !== "voicemail") await setGoodbye(session.id, turn)
+                else if (outcome === "excused") {
+                    //  He is up and has somewhere to be: the wake-up is over for today.
+                    const reason = typeof args.reason === "string" ? args.reason : "excused"
+                    log("wake-call.excused", { reason })
+                    await Promise.all([setDone(session.id), recordWake(`Excused: ${reason}`)])
+                } else if (outcome !== "voicemail") await setGoodbye(session.id, turn)
             }
         }),
         { headers: { "content-type": "text/event-stream", "cache-control": "no-cache" } }

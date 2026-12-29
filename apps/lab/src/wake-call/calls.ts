@@ -14,6 +14,9 @@ import {
     claimRedial,
     createSession,
     type EarlierLine,
+    endChain,
+    holdChain,
+    missesAfter,
     playsLetter,
     readSession,
     readSessionByCall,
@@ -22,6 +25,7 @@ import {
     setCallSid,
     setLetterStarted,
     setMachine,
+    startChain,
     wantsRedial
 } from "./session.ts"
 import {
@@ -80,11 +84,25 @@ const ring = async (
     return callSid
 }
 
-export const placeCall = async (request: CallRequest): Promise<string> => {
-    const config = await readConfig()
-    //  Nobody is on the line yet, so there is time to finish the notes on the last call.
-    await catchUp(config)
-    return ring(request, await prepareBrief(config, request))
+/**
+ * Starts a call. A call that rings until he is up starts its own chain, and is not placed at all
+ * while another chain is ringing him. Returns the Twilio call, or null when it was not placed.
+ */
+export const placeCall = async (request: CallRequest): Promise<string | null> => {
+    const chain = wantsRedial(request) ? await startChain() : undefined
+    if (chain === null) {
+        log("wake-call.chain-busy", { reason: request.reason })
+        return null
+    }
+    try {
+        const config = await readConfig()
+        //  Nobody is on the line yet, so there is time to finish the notes on the last call.
+        await catchUp(config)
+        return await ring({ ...request, chain }, await prepareBrief(config, request))
+    } catch (error) {
+        await endChain(chain)
+        throw error
+    }
 }
 
 const voiceFor = (config: WakeConfig, mode: CallMode): string =>
@@ -245,17 +263,29 @@ const settle = async (
     status: string
 ): Promise<"wait" | "stop" | "redial"> => {
     const [config, stoppedAt] = await Promise.all([readConfig(), readStop()])
-    const next = afterCall(session, status, { maxAttempts: config.maxAttempts, stoppedAt })
+    const { maxAttempts, maxCalls } = config
+    const next = afterCall(session, status, { maxAttempts, maxCalls, stoppedAt })
     const attempt = session.request.attempt + 1
-    log("wake-call.settled", { status, attempt: session.request.attempt, next })
+    const misses = missesAfter(session)
+    log("wake-call.settled", { status, attempt: session.request.attempt, misses, next })
+    if (next === "stop") await endChain(session.request.chain)
     //  Twilio's report and the safety check can both get here; only the first one rings.
     if (next !== "redial" || !(await claimRedial(session.id))) return next
+    //  A newer chain took over (or `call stop` cleared it): this one must not ring alongside it.
+    if (!(await holdChain(session.request.chain))) {
+        log("wake-call.chain-replaced", { attempt: session.request.attempt })
+        return "stop"
+    }
     try {
         await ring(
             {
                 ...session.request,
                 attempt,
-                reason: `he is not up yet: he missed the last call, declined it, or hung up on you. This is attempt ${attempt}`
+                misses,
+                reason:
+                    misses === 0
+                        ? `he picked up the last call but is still not up, so you hung up and rang straight back to make the phone ring loud. This is call ${attempt}`
+                        : `he is not up yet: he missed the last call or declined it. This is call ${attempt}`
             },
             comebackBrief(session.brief, attempt)
         )
@@ -292,7 +322,8 @@ export const scheduleOnce = async (at: Date, request: CallRequest): Promise<stri
     const { reason } = request
     const { messageId } = await client().publishJSON({
         url: dialUrl(),
-        body: request,
+        //  Booking is about when he goes to sleep, so a morning call knows how long he slept.
+        body: { ...request, bookedAt: request.bookedAt ?? new Date().toISOString() },
         notBefore: Math.floor(at.getTime() / 1000),
         retries: 2
     })

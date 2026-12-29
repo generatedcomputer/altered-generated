@@ -23,7 +23,7 @@ import { loadKnowledge } from "./wake-call/knowledge.ts"
 import { letterToken, letterUrl, textLetterLink } from "./wake-call/letter.ts"
 import { catchUp, describeMemories, recall } from "./wake-call/memory.ts"
 import { research } from "./wake-call/research.ts"
-import { type CallRequest, stopRedials } from "./wake-call/session.ts"
+import { type CallRequest, clearChain, stopRedials } from "./wake-call/session.ts"
 import {
     AGENT_KEYS,
     configSchema,
@@ -177,7 +177,9 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
     },
     "call now": async words => {
         const callSid = await placeCall(readRequest(words, "he asked for a call right now").request)
-        return `Ringing. Twilio call ${callSid}.`
+        return callSid === null
+            ? "Not placed: a morning call is already ringing him. Run `call stop` first to replace it."
+            : `Ringing. Twilio call ${callSid}.`
     },
     "call resume": async words => {
         const opener =
@@ -218,7 +220,7 @@ const commands: Record<string, (args: string[]) => Promise<string>> = {
         return lines.length === 0 ? "Nothing scheduled." : lines.join("\n")
     },
     "call stop": async () => {
-        await stopRedials()
+        await Promise.all([stopRedials(), clearChain()])
         return "It will not ring again for any call made so far. Scheduled calls are unchanged."
     },
     "call cancel": async ([id]) => {
