@@ -85,7 +85,13 @@ export const setAlarm = async (
     now: Date,
     timeZone: string
 ): Promise<string> => {
-    const request = { mode: alarm.mode, reason: alarm.note, attempt: 1 }
+    const request = { mode: alarm.mode, reason: alarm.note, attempt: 1, misses: 0 }
+    //  A turn can be retried, or the caller can book twice in one call: the same call once rang
+    //  him from three chains. A call already booked for that minute is the one he asked for.
+    const [same] = findAlarms(await listAlarms(), alarm, now, timeZone).filter(
+        booked => booked.mode === null || booked.mode === alarm.mode
+    )
+    if (same !== undefined) return `Already booked: ${describeAlarm(same, now, timeZone)}.`
     if (alarm.repeat === "daily") {
         await scheduleDaily(dailyCronUtc(alarm.at, now, timeZone), request)
         return `Booked: every day at ${cronLocalTime(dailyCronUtc(alarm.at, now, timeZone), now, timeZone)}, ${alarm.mode} call.`

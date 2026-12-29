@@ -27,8 +27,22 @@ QStash (once or daily) -> POST /wake-call/dial -> Twilio -> your phone
   carries a random session id, and a turn without one is refused. An incoming call is answered only
   from that number. Caller id can be faked; the owner accepted that risk for his own line (D380).
 - **Ringing again:** Twilio reports the moment a call ends. Unless he confirmed a plan, booked a
-  callback, or the caller itself said goodbye, it rings straight back, up to `maxAttempts` (15). That
-  covers no answer, a decline, voicemail, and hanging up. A check every minute is the safety net.
+  callback, or was let go for a real reason, it rings straight back. A goodbye or hang-up from the
+  caller does not end a morning call: it only rings again. It gives up after `maxAttempts` (30)
+  missed calls in a row, or `maxCalls` (80) in all; picking up starts the misses again. A check
+  every minute is the safety net.
+- **One chain at a time:** a morning call starts a ring chain, held in Redis. While one is ringing
+  him, a second schedule or a call booked twice is not placed, and a forked chain stops.
+- **Stalling:** a morning call stays on the line `stallMinutes` (7) while he is not up, then says it
+  is hanging up and rings straight back, so the ringtone does the work. The server hangs up itself
+  two minutes later if the caller has not.
+- **Sleep:** a one-off call records when it was booked, about when he went to sleep. Past
+  `minSleepHours` (6) there is no renegotiating: no later call is offered or accepted. Under it, he
+  may ask for one. Daily calls count as enough sleep. A callback keeps the first booking time.
+- **Let go early:** if he is up and has a real reason to go (family, something urgent, work), the
+  caller lets him go without the plan, and the log records why. Tiredness is never a reason.
+- **The approach:** the caller wakes his mind first, with hooks from his work, instead of repeating
+  orders, and never asks the same thing twice on a call.
 - **Voicemail:** Twilio listens for a greeting in the background and the server hangs up on a machine.
 - **Limits:** it checks in after 15 seconds of quiet, hangs up after 90, and a call runs at most
   `maxMinutes` (120). It tells him when about six minutes are left.
@@ -81,7 +95,9 @@ pnpm lab:rehearse                      a spoken test with no phone, saved as a W
 
 pnpm lab config show
 pnpm lab config set llmModel <openrouter id>      then: config set reasoning none|minimal|low|medium
-pnpm lab config set maxAttempts 15                how often a morning call rings
+pnpm lab config set maxAttempts 30                missed calls in a row before it gives up
+pnpm lab config set stallMinutes 7                time on the line before hanging up to ring again
+pnpm lab config set minSleepHours 6               sleep past which no later call is allowed
 pnpm lab config set voiceId <id>                  the morning voice; ids from: pnpm lab voices
 pnpm lab config set koaVoiceId <id>               the Koa voice
 pnpm lab config set persona "<text>"               and koaPersona

@@ -111,7 +111,7 @@ describe("the agent leaving the line", () => {
 describe("tools on a call", () => {
     const morning = { request: parseCallRequest({}), plan: null, letterStarted: false }
     const koa = { request: parseCallRequest({ mode: "koa" }), plan: null, letterStarted: false }
-    const on = { silent: false, letter: true }
+    const on = { silent: false, letter: true, rest: false }
 
     it("offers the letter in the morning only once he is up and the link went out", () => {
         expect(toolsFor(morning, on)).not.toContain("play_letter")
@@ -127,8 +127,10 @@ describe("tools on a call", () => {
             expect(tools).toContain(name)
         expect(tools).not.toContain("play_letter")
         expect(toolsFor({ ...koa, letterStarted: true }, on)).toContain("play_letter")
-        expect(toolsFor(koa, { silent: false, letter: false })).not.toContain("text_letter")
-        expect(toolsFor(koa, { silent: true, letter: true })).not.toContain("end_call")
+        expect(toolsFor(koa, { silent: false, letter: false, rest: false })).not.toContain(
+            "text_letter"
+        )
+        expect(toolsFor(koa, { silent: true, letter: true, rest: false })).not.toContain("end_call")
     })
 
     it("tells the morning caller to offer the letter once his plan is in", () => {
@@ -138,6 +140,8 @@ describe("tools on a call", () => {
             context: "",
             timeZone: "UTC",
             maxMinutes: 120,
+            stallMinutes: 7,
+            minSleepHours: 6,
             letterPath: "letters/a.md",
             letterAudioPath: "letters/a.mp3"
         }

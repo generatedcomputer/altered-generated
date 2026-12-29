@@ -7,7 +7,15 @@ import {
     describeFresh
 } from "./persona.ts"
 import { searchFiles } from "./research.ts"
-import { afterCall, type CallSession, freshLookups, isDone, parseCallRequest } from "./session.ts"
+import {
+    afterCall,
+    type CallSession,
+    freshLookups,
+    isDone,
+    mayRest,
+    missesAfter,
+    parseCallRequest
+} from "./session.ts"
 import { isFromTwilio } from "./twilio.ts"
 
 const session = (over: Partial<CallSession> = {}): CallSession => ({
@@ -33,7 +41,7 @@ const session = (over: Partial<CallSession> = {}): CallSession => ({
     letterTurn: null,
     ...over
 })
-const limits = { maxAttempts: 3, stoppedAt: null }
+const limits = { maxAttempts: 3, maxCalls: 10, stoppedAt: null }
 
 describe("afterCall", () => {
     it("rings again after a hang-up, voicemail, or no answer", () => {
@@ -52,7 +60,11 @@ describe("afterCall", () => {
             afterCall(session(), "completed", { ...limits, stoppedAt: "2026-12-15T10:05:00.000Z" })
         ).toBe("stop")
         expect(
-            afterCall(session({ request: parseCallRequest({ attempt: 3 }) }), "completed", limits)
+            afterCall(
+                session({ turn: 0, request: parseCallRequest({ attempt: 3, misses: 2 }) }),
+                "completed",
+                limits
+            )
         ).toBe("stop")
     })
 
@@ -66,10 +78,41 @@ describe("afterCall", () => {
 
 describe("isDone", () => {
     it("forgets a goodbye he talked over, but not a booked callback", () => {
-        expect(isDone({ turn: 4, goodbyeTurn: 4 })).toBe(true)
-        expect(isDone({ turn: 5, goodbyeTurn: 4 })).toBe(false)
-        expect(isDone({ turn: 5, done: 1 })).toBe(true)
-        expect(isDone({})).toBe(false)
+        expect(isDone({ turn: 4, goodbyeTurn: 4 }, "koa")).toBe(true)
+        expect(isDone({ turn: 5, goodbyeTurn: 4 }, "koa")).toBe(false)
+        expect(isDone({ turn: 5, done: 1 }, "koa")).toBe(true)
+        expect(isDone({}, "koa")).toBe(false)
+    })
+
+    it("never lets a morning goodbye end the chain: only a callback or a real reason does", () => {
+        expect(isDone({ turn: 4, goodbyeTurn: 4 }, "morning")).toBe(false)
+        expect(isDone({ turn: 4, done: 1 }, "morning")).toBe(true)
+    })
+})
+
+describe("misses in a row", () => {
+    it("counts a call he did not talk on, and starts again once he picks up", () => {
+        const missed = session({ turn: 0, request: parseCallRequest({ attempt: 4, misses: 2 }) })
+        expect(missesAfter(missed)).toBe(3)
+        expect(missesAfter({ ...missed, turn: 2 })).toBe(0)
+        expect(missesAfter({ ...missed, turn: 2, machine: true })).toBe(3)
+    })
+
+    it("keeps ringing after an answered call, past the misses limit, until the total cap", () => {
+        const answered = session({ turn: 5, request: parseCallRequest({ attempt: 8, misses: 2 }) })
+        expect(afterCall(answered, "completed", limits)).toBe("redial")
+        const capped = session({ turn: 5, request: parseCallRequest({ attempt: 10 }) })
+        expect(afterCall(capped, "completed", limits)).toBe("stop")
+    })
+})
+
+describe("sleep", () => {
+    const now = new Date("2026-12-29T11:00:00Z")
+    it("offers a later call only when he slept less than enough", () => {
+        const config = { minSleepHours: 6 }
+        expect(mayRest({ bookedAt: "2026-12-29T07:00:00Z" }, config, now)).toBe(true)
+        expect(mayRest({ bookedAt: "2026-12-29T04:00:00Z" }, config, now)).toBe(false)
+        expect(mayRest({}, config, now)).toBe(false)
     })
 })
 
@@ -80,6 +123,8 @@ describe("buildInstructions", () => {
         context: "",
         timeZone: "UTC",
         maxMinutes: 30,
+        stallMinutes: 7,
+        minSleepHours: 6,
         letterPath: "",
         letterAudioPath: ""
     }
@@ -149,5 +194,36 @@ describe("isFromTwilio", () => {
         expect(isFromTwilio(signature, url, { To: "+2", From: "+3" })).toBe(false)
         expect(isFromTwilio(undefined, url, { To: "+2", From: "+1" })).toBe(false)
         vi.unstubAllEnvs()
+    })
+})
+
+describe("morning rules", () => {
+    const config = {
+        persona: DEFAULT_PERSONA,
+        koaPersona: DEFAULT_KOA_PERSONA,
+        context: "",
+        timeZone: "UTC",
+        maxMinutes: 120,
+        stallMinutes: 7,
+        minSleepHours: 6,
+        letterPath: "",
+        letterAudioPath: ""
+    }
+    const booked = (bookedAt: string) => session({ request: parseCallRequest({ bookedAt }) })
+    const at = new Date("2026-12-15T10:02:00Z")
+
+    it("takes no renegotiating after enough sleep, and offers a later call when short", () => {
+        expect(buildInstructions(config, at, booked("2026-12-15T03:00:00Z"))).toContain(
+            "nothing to renegotiate"
+        )
+        expect(buildInstructions(config, at, booked("2026-12-15T07:00:00Z"))).toContain(
+            "call schedule_callback"
+        )
+    })
+
+    it("stays on the line, then hangs up to ring straight back", () => {
+        expect(buildInstructions(config, at, session())).toContain("You stay on the line")
+        const stalled = new Date("2026-12-15T10:08:00Z")
+        expect(buildInstructions(config, stalled, session())).toContain("ringing straight back")
     })
 })

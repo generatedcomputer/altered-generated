@@ -12,6 +12,7 @@ import { buildInstructions } from "./persona.ts"
 import { research } from "./research.ts"
 import {
     type CallSession,
+    mayRest,
     modeSchema,
     setDone,
     setLetterStarted,
@@ -163,7 +164,10 @@ const callTools = (config: WakeConfig, now: Date, session: CallSession) => {
                     return `That time is in the past. It is ${formatLocal(now, config.timeZone)}.`
                 if (delta > DAY)
                     return "That is more than a day away. Pick a time within the next day."
-                if (!isRehearsal) await scheduleCallback(when, { reason, mode, attempt: 1 })
+                //  The first booking stays the bedtime, so a callback cannot buy a second night.
+                const { bookedAt } = session.request
+                if (!isRehearsal)
+                    await scheduleCallback(when, { reason, mode, attempt: 1, misses: 0, bookedAt })
                 await setDone(session.id)
                 return `Scheduled for ${formatLocal(when, config.timeZone)}.`
             }
@@ -173,8 +177,10 @@ const callTools = (config: WakeConfig, now: Date, session: CallSession) => {
             inputSchema: z.object({
                 reason: z.string().describe("Why the call is ending, in three words or fewer."),
                 outcome: z
-                    .enum(["done", "voicemail"])
-                    .describe("voicemail when a machine answered, otherwise done."),
+                    .enum(["done", "excused", "voicemail"])
+                    .describe(
+                        "voicemail when a machine answered; excused when he is up and has a real reason to go before the wake-up is finished; otherwise done."
+                    ),
                 message: z
                     .string()
                     .describe(
@@ -207,14 +213,20 @@ const spokeAlready =
 /** Which tools a turn may use, from what has already happened on the call. */
 export const toolsFor = (
     session: Pick<CallSession, "request" | "plan" | "letterStarted">,
-    { silent, letter }: { silent: boolean; letter: boolean }
+    { silent, letter, rest }: { silent: boolean; letter: boolean; rest: boolean }
 ): (keyof CallTools)[] => {
     //  Going quiet is not a goodbye in Koa mode. A dead line is hung up after 90 seconds.
     const ending: (keyof CallTools)[] = session.request.mode === "koa" && silent ? [] : ["end_call"]
     const playing: (keyof CallTools)[] = letter && session.letterStarted ? ["play_letter"] : []
     if (session.request.mode === "morning")
         return session.plan === null
-            ? ["confirm_awake", "look_up", "schedule_callback", "end_call"]
+            ? [
+                  "confirm_awake",
+                  "look_up",
+                  //  A later call only while he is short on sleep: past that, it is not on offer.
+                  ...(rest ? (["schedule_callback"] as const) : []),
+                  "end_call"
+              ]
             : ["look_up", "schedule_callback", ...playing, ...ending]
     return [
         "look_up",
@@ -244,7 +256,11 @@ export const createCallAgent = (
         ),
         instructions: buildInstructions(config, now, session, recent),
         tools: callTools(config, now, session),
-        activeTools: toolsFor(session, { silent, letter: hasLetter(config) }),
+        activeTools: toolsFor(session, {
+            silent,
+            letter: hasLetter(config),
+            rest: mayRest(session.request, config, now)
+        }),
         stopWhen: [
             isStepCount(5),
             hasToolCall("end_call"),

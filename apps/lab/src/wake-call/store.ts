@@ -18,8 +18,20 @@ export const configSchema = z.object({
     briefModel: z.string().min(1).default("anthropic/claude-sonnet-5.5"),
     /** OpenRouter model id that reads the knowledge base: the summary and questions asked on a call. */
     researchModel: z.string().min(1).default("anthropic/claude-haiku-5.5"),
-    /** How many times a morning call rings before it gives up on him. */
-    maxAttempts: z.coerce.number().int().min(1).max(20).default(15),
+    /** How many morning calls in a row he may miss before it gives up. Picking up resets it. */
+    maxAttempts: z.coerce.number().int().min(1).max(60).default(30),
+    /** The most calls one morning chain places in all, answered or not. */
+    maxCalls: z.coerce.number().int().min(1).max(200).default(80),
+    /**
+     * How long a morning call stays on the line while he is not up. Then it hangs up and rings
+     * straight back, so the ringtone does the work its voice stopped doing.
+     */
+    stallMinutes: z.coerce.number().min(1).max(60).default(7),
+    /**
+     * Sleep that counts as enough: past this, measured from when the call was booked, the morning
+     * call does not offer or accept a later call. Under it, he may ask for one.
+     */
+    minSleepHours: z.coerce.number().min(0).max(24).default(6),
     /** How long one call may run. Synced onto the ElevenLabs agent. */
     maxMinutes: z.coerce.number().int().min(5).max(120).default(120),
     /** Who answers in Koa mode, the general assistant. */
@@ -56,7 +68,10 @@ export const DEFAULT_CONFIG: WakeConfig = {
     reasoning: "none",
     briefModel: "anthropic/claude-sonnet-5.5",
     researchModel: "anthropic/claude-haiku-5.5",
-    maxAttempts: 15,
+    maxAttempts: 30,
+    maxCalls: 80,
+    stallMinutes: 7,
+    minSleepHours: 6,
     maxMinutes: 120,
     koaPersona: DEFAULT_KOA_PERSONA,
     timeZone: "America/Edmonton",
